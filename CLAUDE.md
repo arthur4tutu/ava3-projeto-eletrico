@@ -1,0 +1,345 @@
+# Regras do Projeto Elétrico
+
+Projeto residencial (AVA3 — Arthur e Júllya). Siga estas regras em todo
+cálculo, desenho e tabela. Não invente valores: se faltar dado, pergunte.
+
+## Método de dimensionamento (IFES)
+
+Use SEMPRE a regra do curso, não o I_Z puro da NBR 5410:
+
+    I_P < I_D < I_C
+
+- I_P = corrente de projeto
+- I_D = corrente nominal do disjuntor
+- I_C = corrente corrigida (capacidade do fio ajustada por FCA e temperatura)
+
+O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
+
+## Tabelas de referência
+
+### Capacidade do fio I_0 (cobre, PVC, 2 condutores carregados, embutido)
+- 1,5 mm²  → 17,5 A   (mínimo para iluminação)
+- 2,5 mm²  → 24,0 A   (mínimo para tomadas/força)
+- 4,0 mm²  → 32,0 A
+- 6,0 mm²  → 41,0 A
+- 10,0 mm² → 57,0 A
+
+### FCA — Fator de Correção de Agrupamento (circuitos no mesmo eletroduto)
+- 1 circuito → 1,00
+- 2 → 0,80
+- 3 → 0,70
+- 4 → 0,65
+- 5 → 0,60
+- 6 → 0,57
+
+### FCT — Fator de Correção de Temperatura (PVC)
+- 30 °C → 1,00
+- 35 °C → 0,94   (padrão adotado neste projeto, ES)
+- 40 °C → 0,87
+
+### Sequência de cálculo
+1. I_P = Potência / Tensão          (ex.: chuveiro 5400/220 = 24,55 A)
+2. Escolher a bitola e corrigir a capacidade do fio:
+   I_C = I_0 × FCA × FCT
+   (ex.: 2,5 mm², FCA 0,60, FCT 0,94 → 24 × 0,60 × 0,94 = 13,53 A)
+3. Disjuntor I_D: menor valor comercial que proteja o circuito, com
+   I_P < I_D < I_C
+4. Validação: se não existir I_D comercial entre I_P e I_C, suba a bitola
+   e recalcule I_C. NÃO recorrer a disjuntor abaixo de 10A em TUG/iluminação.
+
+### FCA adotado neste projeto
+- Padrão: 0,70 (3 circuitos por eletroduto)
+- Banheiros / trechos muito agrupados: 0,60 (5 circuitos)
+- FCT: 0,94 (35 °C) em todos
+
+## Bitolas e circuitos já definidos
+
+- Chuveiro (5400W): fio 10 mm², disjuntor 32A (2P).
+  Com 6 mm² a capacidade corrigida fica abaixo do disjuntor de 32A, por isso
+  sobe para 10 mm² (ex. FCA 0,60: 57×0,60×0,94 = 32,1A → 24,55 < 32 < 32,1).
+  O quadro do AVA3 também usa 2#10 no chuveiro.
+- Circuito 14 — Máquina de lavar (600W): classificar como TUE (não TUG),
+  circuito exclusivo para o motor.
+- Circuito 16 — Área verde (iluminação): manter fio 2,5 mm².
+  Adotar FCA 0,70 nesse trajeto (10,51A < 16A < 15,79A). NÃO subir pra 4 mm².
+  Obs: o FCA 0,70 só se justifica se o trecho tiver menos circuitos agrupados
+  no eletroduto — conferir no traçado antes de defender.
+- Circuito 17 — Iluminação área íntima (quartos, banheiros, circulação):
+  carga total 660W (não 760W), fio 1,5 mm².
+- Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
+  disjuntor 10A curva C, FCA 0,60. Conferência: 4,72A < 10A < 13,53A.
+
+## Ar-condicionados
+
+- Circuito 6: Sala de Jantar — 18000 BTU / 2570W (máquina pesada).
+- Circuitos 3 e 4: Garagem — 12000 BTU / 1690W cada.
+- Circuito 7: Suíte — 12000 BTU / 1690W.
+
+## Diagrama unifilar e infraestrutura
+
+- Alimentador de cada casa (ramal até o quadro): 2 Fases + 1 Neutro + 1 Terra.
+  Permite circuitos bifásicos 220V (chuveiro, ar) e 127V (iluminação, TUG).
+- Iluminação do condomínio (rua): SEM fio de retorno. Acendimento automático
+  por fotocélula no quadro da administração. Levar apenas 1 Fase + 1 Neutro
+  + 1 Terra de tartaruga em tartaruga e pelos balizadores.
+
+## Quadro da administração (condomínio) — 4550W
+
+- Iluminação: 800W
+- TUGs de jardim: 1200W
+- Motor do portão: 750W
+- Interfone / CFTV: 300W
+- Bomba da cisterna: 1500W
+
+## Padrão das tabelas no CAD
+
+- Nada de texto genérico automático ("Tomada Micro-ondas", "Fogão", etc.).
+- Usar a localização exata de cada circuito, lida dos eletrodutos nas pranchas.
+
+## Fiação / eletrodutos — seguir LITERALMENTE o padrão do AVA3
+
+O gabarito é a fiação REAL do AVA3. Antes de desenhar, estude (só leitura,
+numa cópia) como o AVA3 desenha eletrodutos, risquinhos e numeração, e copie
+esse padrão exatamente. O FCA é fixo (ver circuitos):
+desenhe os eletrodutos para representação, não recalcule FCA pelo traçado.
+
+### Traçado — 3 tipos de linha, cada uma com função própria
+
+TODO eletroduto interno é desenhado em SPLINE curvo (comando SPL), nunca
+reto/rígido — azul e amarelo.
+
+1. Eletroduto principal — AZUL CONTÍNUA (o "tronco"/"ônibus"):
+   - Sai do QDC e passa de luminária-hub em luminária-hub (ENCADEADO), em
+     spline curvo. Cada luminária é uma Caixa de Passagem / HUB.
+   - Carrega o "pacote" de circuitos do setor. Em cada hub, os circuitos
+     daquele cômodo DESCEM (ramificam) e os demais SEGUEM no tronco — como um
+     ônibus que deixa passageiros em cada parada. O nº de risquinhos DIMINUI
+     a cada hub.
+   - OBRIGATÓRIO marcar o agrupamento de risquinhos (F/N/T de cada circuito
+     que carrega), nºs em cima e bitolas embaixo. NUNCA fica vazia.
+   - Toca SOMENTE nas bolas (luminárias). NÃO cruza nem encosta nas linhas
+     amarelas, nos risquinhos ou em outros pontos.
+
+2. Ramificação local — AMARELA EM ARCO (as "ruas"):
+   - Sai da luminária-hub e desce até tomadas (TUG/TUE) e interruptores do
+     próprio cômodo, em spline curvo. Cruza o vazio do cômodo pelo teto —
+     NÃO acompanha o canto. Carrega MENOS fios que a azul.
+
+3. Eletroduto subterrâneo — AZUL TRACEJADA (externo/condomínio):
+   - Fiação enterrada no piso da rua. Liga o Centro de Medição (relógio) às
+     Caixas de Passagem (CP) e ao quadro de cada casa.
+   - Retas, com quinas de 90°, acompanhando paredes e ruas.
+
+### Limite da caixa de passagem (bola no teto)
+- Cada bola = caixa de passagem real com NO MÁXIMO 8 bocas de eletroduto.
+- As 8 bocas são FIXAS, como na caixa octogonal real (ensinado pelo Arthur em
+  30/10/2026): 4 em CRUZ (cima, baixo, direita, esquerda) e 4 no X entre elas
+  (45°, 135°, 225°, 315°). Cada eletroduto entra/sai por UMA boca, reto (radial).
+  Dois eletrodutos NUNCA saem do mesmo ponto nem da mesma boca.
+- Os eletrodutos ocupam as bocas na MESMA ORDEM em que estão os seus destinos em
+  volta da caixa — assim nenhum cruza o outro na saída.
+- NENHUMA linha cruza outra (azul x azul, azul x amarelo, amarelo x amarelo).
+- Nada passa sobre o arco/folha das portas: eletroduto, risquinho, nome do
+  cômodo ou qualquer texto.
+- Antes de ligar mais um eletroduto numa bola, contar quantos já chegam.
+- Se fosse passar de 8: replanejar — mudar a rota do tronco (passar por outra
+  bola) ou usar outra caixa de passagem no teto que ainda não atingiu 8.
+  É questão de planejamento; nenhuma bola pode estourar 8.
+
+### Risquinhos (condutores no eletroduto)
+- Fase (F): traço reto cruzando o eletroduto de ponta a ponta.
+- Neutro (N): traço cruzando com uma quebra (L) na ponta de cima.
+- Terra (T): traço cruzando com um tracinho horizontal em "T" na base.
+- Retorno (R): meio-traço — vai só até a metade da linha e para.
+- Nº do circuito: solto, logo ACIMA do agrupamento (ex.: 8, 9).
+- Bitola: miúda, logo ABAIXO dos risquinhos (ex.: #2,5).
+- Vários circuitos no mesmo trecho: risquinhos agrupados lado a lado, cada um
+  com seu número em cima (ex.: "1 2 3 4 15", com "#2,5" embaixo de cada).
+- Os risquinhos e os textos (nº e bitola) ficam sempre RETOS e legíveis
+  (na horizontal), NUNCA inclinados acompanhando a curva do spline. O
+  eletroduto é curvo, mas o bloco de informação fica em pé e alinhado.
+- NENHUMA linha (spline) pode cruzar ou passar por cima de um bloco de
+  risquinhos nem do texto. Cada bloco fica num RAMINHO CURTO reto, próprio,
+  em ESPAÇO LIVRE ao lado do eletroduto. Se um spline fosse cruzar o bloco,
+  reposicione o bloco para um espaço vazio e desvie a curva por fora dele.
+
+### Retorno (comando de luz)
+- Sai do interruptor na parede, sobe pelo eletroduto amarelo até a luminária.
+- A letra de comando (a, b, c, d...) fica EM CIMA da linha do retorno
+  (logo acima do meio-traço), nunca embaixo nem deslocada pra lateral.
+
+### Numeração nos pontos
+- Luminária (círculo): nº do circuito DENTRO do círculo, fatia de cima;
+  letra de comando na fatia do meio/baixo; potência embaixo (ex.: 100W).
+- Tomada (triângulo): nº do circuito (ciano) flutuando FORA, encostado na
+  ponta superior/lateral do triângulo; potência miúda embaixo (ex.: 600w).
+
+### Conexão dos eletrodutos
+- Todo eletroduto deve ENCOSTAR exatamente na borda do símbolo e PARAR ali:
+  borda do círculo da luminária, vértice da tomada, borda do interruptor/QD.
+- NÃO ultrapassar: a linha não pode entrar/penetrar dentro do símbolo nem
+  passar reto por ele. Encostar na borda e parar — sem vão e sem invasão.
+- Calcular o ponto final pela posição de inserção + geometria real do bloco
+  (não aproximar). Nenhuma ponta solta.
+- Interruptor: fica com a ponta ENCOSTADA na face da parede, não metade
+  dentro da parede.
+- Depois de desenhar, verificar cada eletroduto: distância da ponta à borda
+  do símbolo = zero, e nenhuma sobra para dentro.
+
+### Antissobreposição (erros a evitar — vistos no 1º teste)
+- Texto nunca em cima de texto, nem número sobre número.
+- Afastar nº e bitola o suficiente para ler cada um isolado.
+- Fios não devem formar emaranhado ilegível; curvas suaves e separadas.
+
+## Segurança ao mexer no .dwg
+
+- Existe BACKUP_AVA3.dwg em C:\CAD. Antes de qualquer alteração no desenho,
+  avisar o que vai mudar.
+- Em dúvida sobre um valor, perguntar — não preencher por conta própria.
+
+## Complementos do AVA3
+
+### Condomínio
+- 4 casas idênticas (A, B, C, D) + Quadro da Administração (4550W).
+- Rede subterrânea e CGM atendem a soma de tudo (aplicar fator de demanda — PENDENTE, perguntar antes de calcular).
+- QDL-6A na área externa (JARDIM/POMAR / QUINTAL): alimenta TUGs de serviço, tartarugas e balizadores.
+
+### Alturas de instalação
+- QDC: h = 1,50 m
+- Luminária tartaruga 60W (muros externos): h = 2,50 m
+
+### Caixas externas (legenda)
+- CA.5: alvenaria 50x50x50 cm, tampa de ferro
+- CA.8: alvenaria 80x80x60 cm, tampa de concreto
+- CP-10: piso 10x10x6 cm, alumínio
+- Caixa de aterramento: quadrado com X (no Centro de Medição)
+- Rota dos eletrodutos de piso guiada pelas cotas do terreno (verde).
+
+### Quadro de cargas
+- Fornecimento BIFÁSICO: usar só colunas A e B; coluna C sempre em branco.
+- Circuito 220V entra dividido entre A e B.
+- Conferir: soma A + B deve fechar com o total da tabela.
+
+### Curvas de disjuntor
+- Curva B: iluminação e TUGs secas (sala, quartos).
+- Curva C: motores (máquina de lavar, bomba), ar-condicionado e banheiros.
+
+### Three-way (quartos: porta + cabeceira; circulação)
+- 2 retornos viajantes entre interruptores: dois meio-risquinhos com a mesma letra de comando.
+- Fase só até o 1º interruptor; retorno final do 2º interruptor até a luminária.
+- Linha amarela sai da luminária: trecho Lum→S1 = F + 2 viajantes; trecho Lum→S2 = 2 viajantes + retorno.
+
+### Layers e carimbo
+- Manter elementos separados por layer (ex.: PONTOS EXTERNOS). Não desenhar fora da layer certa.
+- Carimbo IFES Campus Vitória, Técnico em Eletrotécnica, com campo ART, em toda folha.
+- ESCALA: INDICADAS = cada desenho da prancha mostra sua própria escala.
+
+### Decisões do Arthur (30/10/2026)
+- Curva C também nas TUGs de cozinha e área de serviço (áreas molhadas).
+  Curva B fica só para iluminação e TUGs secas (sala, quartos, circulação).
+- Escala: o Arthur informa a escala de cada desenho (normalmente 1:25 ou 1:50).
+  NUNCA escolher sozinho; enquanto não for informada, mostrar "ESC. ?????".
+  Quadro de cargas e unifilar: SEM ESCALA.
+- Three-way: S1 na porta (recebe a fase), S2 na cabeceira (quartos) ou na
+  outra porta, lado do trinco (circulação). Se a bola central passar de 8
+  bocas, o interruptor do MESMO comando pode sair da outra luminária do cômodo
+  (o trecho entre as luminárias leva os 2 viajantes).
+
+### Pendências (perguntar antes de usar)
+- Fórmula I_C = I0 x FCA x FCT a confirmar com o professor.
+- Terra principal: 10 mm² no projeto x 16 mm² pela NBR 5410 com disjuntor 63A.
+- Revisão: carimbo diz 01, nome do arquivo termina em 3 — padronizar.
+
+## Padrão do Arthur — aprendido do AVA3 real (30/10/2026)
+
+O Arthur pediu: trabalhar MESCLANDO o que já sabemos com o padrão dele, sendo
+o MAIS FIEL POSSÍVEL a ele, muito bem feito e SEM POLUIÇÃO VISUAL. Os símbolos
+dele têm preferência sobre os meus. As regras de traçado deste arquivo (8 bocas
+fixas, nada cruzando, nada sobre porta) continuam valendo — no AVA3 original há
+trechos que não as seguem; nisso o Arthur prefere o nosso jeito.
+
+Referência: `referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf` (DXF 2018, SOMENTE
+LEITURA — nunca alterar). Pranchas: 01/04 residência (planta + quadro + unifilar
++ trifilar + legenda + carimbo, plotagem 1/3); detalhes (1/5); implantação do
+condomínio com as casas 1A–6A / 1B–6B e rede externa (1/12.5).
+
+### Símbolos: usar os blocos ADCE ORIGINAIS (importar do AVA3)
+- `ADCE_TB_2P` tomada baixa (triângulo de cantos arredondados, vazio) — esc. 81
+- `ADCE_TM_2P` tomada média (meio preenchido + linha no eixo) — esc. 81
+- `ADCE_TA_2PT` tomada alta 220 V (triângulo + círculo, preenchido) — esc. 81
+- `ADCE_TM-IT1/2/3` tomada com interruptor de 1/2/3 seções — esc. 81
+- `ADCE_INTS1` interruptor (círculo r 0,064 encostado na parede) — esc. 81
+  - interruptor PARALELO = o mesmo círculo PREENCHIDO (bolinha cheia ●)
+  - duas seções (1 paralelo + 1 simples) = círculo com a metade de baixo cheia
+- `ADCE_LINCT` ponto de luz: círculo r 0,25 + linha horizontal no meio + linha
+  vertical na metade de cima → "nº | letra" em cima, potência embaixo — esc. 71,144
+- `Adce_QDG-E` quadro de distribuição — esc. 54
+- `ADCE_CP-ALV-70x70` caixa de passagem 70x70 de alvenaria no piso — esc. 32,4
+- `ADCE_CXINTER` caixa para interfone — esc. 54
+- `ADCE_FIOLG` legenda dos fios.
+
+### Fios (risquinhos) no padrão do Arthur
+- Fase, Neutro, Retorno, Terra como já descrito acima.
+- PARALELO (retorno viajante do three-way): meio-traço com uma BOLINHA em cima
+  (r ≈ 0,06 da altura do traço, logo acima da ponta), em PAR próximo — não é o
+  mesmo símbolo do retorno.
+
+### Alturas (texto da legenda do AVA3)
+- Tomada de uso geral baixa: 0,30 m · média: 1,30 m · uso específico alta: 2,00 m, 220 V
+- Interruptores (uma seção, paralelo, duas seções): 1,30 m
+- Quadro de distribuição geral embutido: AVA3 diz 1,30 m; os Complementos dizem
+  QDC 1,50 m → CONFLITO, perguntar ao Arthur antes de usar.
+
+### Layers, cores e textos (como no AVA3)
+- ELETRODUTOS cor 51 (ramal amarelo); tronco azul por entidade; SOMENTE_TUBULACAO
+  cor 5 DASHED = eletroduto no chão; PONTOS ELÉTRICOS 140; QUADROS_E_CAIXAS 4;
+  PONTOS EXTERNOS 6; LEGENDA 7; ELTEX00 2 (quadro de cargas).
+- Nome do cômodo: layer TEXTO, estilo ROMANS, cor 20 (laranja), altura 18.
+  Área total da casa (ex.: "126 m2"): altura 36, cor 20.
+- TEXTO ELETRICO (cor 152): nº da tomada 9,64; potência 4,03; nº do grupo 5,75;
+  bitola ≈ 2,5–3,0; textos da luminária 5,4 (cor da layer); rótulo de TUE
+  ("5400W", "Ar 12000 btu") 10,5.
+
+### Legenda (frases do Arthur)
+"Tomada de uso geral baixa, a 0.30m do piso acabado." · "Tomada de uso geral
+média, a 1.30m do piso acabado." · "Tomada de uso específico alta, a 2.00m do
+piso acabado, 220 V" · "Tomada com interruptor de uma/duas/três seções média, a
+1.30m" · "Tomada com interruptor paralelo média, a 1.30m" · "Interruptor de uma
+seção, a 1.30m do piso acabado." · "Interruptor paralelo de uma seção, a 1.30m"
+· "Interruptor de duas seções, 1 paralelo 1 simples, a 1.30m" · "Ponto de luz no
+teto." · "Caixa para interfone." · "Caixa de passagem 70x70cm de alvenaria no
+piso." · "Eletroduto embutido na alvenaria" · "Eletroduto embutido no chão" ·
+"Quadro de distribuição geral embutido, a 1.30m do piso acabado." · "Fios: Fase
+Neutro Retorno Terra Paralelo." · "Arandela externa parede" · "Balizador de Piso
+embutido" · "Projetor/espeto de jardim". Só listar na legenda o que o desenho usa.
+
+### Prancha e carimbo do Arthur
+- Prancha A1 com: planta, QUADRO DE CARGAS, DIAGRAMA UNIFILAR e DIAGRAMA
+  TRIFILAR (quadro "QDLF - APT"), legenda no canto superior direito.
+- Carimbo: tabela de REVISÕES (Revisão nº / Descrição / Data / Autoria, ex.
+  "REV-0 · ENTREGA DE PROJETO"), "PROJETO ELÉTRICO", OBRA, ENDEREÇO COMERCIAL,
+  PROPRIETÁRIO, AUTOR DO PROJETO (com CREA), RESPONSÁVEL TÉCNICO, CARIMBOS,
+  OBSERVAÇÕES ("O projeto só poderá ser modificado com autorização do
+  profissional." / "Cotas centímetros" / "ART nº ..."), TÍTULO, ESCALA
+  (INDICADAS), DATA, NÚMERO DO PROJETO, TIPO DE FOLHA (A1), PRANCHA (nn/nn),
+  logo IFES Campus Vitória · Técnico em Eletrotécnica. Dados desconhecidos ficam
+  "?????" — nunca inventar.
+
+### Sem poluição visual
+- Nada sobre nada: texto, risquinho, eletroduto, símbolo e porta separados.
+- Só o necessário na prancha; legenda só com os símbolos usados.
+
+## Ambiente Linux (este PC) — acrescentado em 23/10/2026
+
+As regras acima continuam valendo igual. Só muda a ferramenta:
+
+- Aqui não há AutoCAD nem Windows. O desenho é gerado em **DXF** com a
+  biblioteca `ezdxf` (abre direto no AutoCAD Electrical) e conferido por PNG.
+- Rodar sempre `python3 projeto_eletrico.py`; ele só salva o DXF se todas as
+  conferências passarem (mesma regra da versão Windows).
+- Os blocos ADCE do AVA3 não estão neste PC: o DXF usa blocos com o MESMO
+  NOME e a mesma geometria básica (círculo da luminária, triângulo da
+  tomada, interruptor, QD). No AutoCAD, um INSERT do AVA3 por cima troca
+  pelos blocos originais.
+- A versão original para Windows/AutoCAD está guardada, sem alteração, em
+  `windows_original/`. Não apagar.

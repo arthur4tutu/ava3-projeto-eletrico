@@ -1,0 +1,16 @@
+﻿Circuito;Tipo;Ambiente;Potência (W);Tensão (V);I_P (A);Condutor (mm²);Terra (mm²);Disjuntor (A);Curva;FCA;I_C (A);I_P<I_D<I_C;Fase A (W);Fase B (W);Fase C (W)
+1;Iluminação;Sala, Cozinha e Área de Serviço;540;127;4,25;1,5;1,5;10 1P;B;0,70;11,51;OK;540;0;
+2;Iluminação;Quartos 1 e 2, Banheiro e Circulação;580;127;4,57;1,5;1,5;10 1P;B;0,70;11,51;OK;0;580;
+3;TUG's;Sala e Circulação;900;127;7,09;2,5;2,5;10 1P;B;0,70;15,79;OK;900;0;
+4;TUG's;Quartos 1 e 2;600;127;4,72;2,5;2,5;10 1P;B;0,70;15,79;OK;600;0;
+5;TUG's;Cozinha (bancada);1200;127;9,45;2,5;2,5;10 1P;C;0,70;15,79;OK;1200;0;
+6;TUG's;Cozinha;700;127;5,51;2,5;2,5;10 1P;C;0,70;15,79;OK;0;700;
+7;TUG's;Área de Serviço;1200;127;9,45;2,5;2,5;10 1P;C;0,70;15,79;OK;0;1200;
+8;TUG's;Área de Serviço;600;127;4,72;2,5;2,5;10 1P;C;0,70;15,79;OK;600;0;
+9;TUG's;Banheiro;600;127;4,72;2,5;2,5;10 1P;C;0,60;13,54;OK;0;600;
+10;TUE;Chuveiro Elétrico - Banheiro;5400;220;24,55;10;10;32 2P;C;0,60;32,15;OK;2700;2700;
+11;TUE;Máquina de Lavar - Área de Serviço;600;127;4,72;2,5;2,5;10 1P;C;0,70;15,79;OK;0;600;
+12;TUE;Ar-Condicionado 12000 BTU - Quarto 1;1690;220;7,68;2,5;2,5;10 2P;C;0,70;15,79;OK;845;845;
+13;TUE;Ar-Condicionado 12000 BTU - Quarto 2;1690;220;7,68;2,5;2,5;10 2P;C;0,70;15,79;OK;845;845;
+TOTAL;;;16300;;;;;;;;;;8230;8070;
+GERAL;2F+N+T;;16300;220/127;70,15;25;16;80 2P + DR 30mA;;1,00;94,94;OK;;;

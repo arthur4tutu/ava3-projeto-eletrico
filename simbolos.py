@@ -1,0 +1,146 @@
+"""Blocos dos pontos elétricos, legenda, moldura e carimbo da prancha.
+
+Os blocos ADCE do AVA3 (AutoCAD Electrical) não estão neste PC. Aqui eles são recriados com o
+MESMO NOME e a geometria básica de cada símbolo, em unidade de bloco (inseridos com as mesmas
+escalas da versão Windows: tomadas e interruptor 81, luminária 71,144, QD 54). No AutoCAD, um
+INSERT do AVA3 com o mesmo nome redefine os blocos e o desenho passa a usar os originais.
+
+Regras que a geometria respeita (CLAUDE.md):
+- luminária: círculo (caixa de passagem); a linha do meio separa nº/letra (cima) da potência;
+- tomada: triângulo com a base na face da parede e o vértice para dentro do cômodo
+  (baixa = vazio, média = meio preenchido, alta = cheio + círculo);
+- interruptor: círculo ENCOSTADO na face da parede (ponto de inserção na face), todo dentro
+  do cômodo;
+- QD: retângulo encostado na parede.
+"""
+from casa_layout import Draw, br
+
+LUMINARIA_R = 0.25          # raio do círculo da luminária (unidade do bloco)
+
+
+def criar_blocos(doc):
+    b = doc.blocks.new("ADCE_LINCT")
+    b.add_circle((0, 0), LUMINARIA_R)
+    b.add_line((-LUMINARIA_R, 0), (LUMINARIA_R, 0))
+
+    b = doc.blocks.new("ADCE_INTS1")
+    b.add_circle((0.06, 0), 0.06)
+    b.add_line((0.06 - 0.0424, -0.0424), (0.06 + 0.0424, 0.0424))
+
+    # interruptor paralelo (three-way): mesmo círculo, dois traços internos
+    b = doc.blocks.new("ADCE_INTP1")
+    b.add_circle((0.06, 0), 0.06)
+    b.add_line((0.06 - 0.0424, -0.0424), (0.06 + 0.0424, 0.0424))
+    b.add_line((0.06 - 0.0424, 0.0424), (0.06 + 0.0424, -0.0424))
+
+    tri = [(0, -0.09), (0.16, 0), (0, 0.09)]
+    b = doc.blocks.new("ADCE_TB_2P")
+    b.add_lwpolyline(tri, close=True)
+
+    b = doc.blocks.new("ADCE_TM_2P")
+    b.add_lwpolyline(tri, close=True)
+    h = b.add_hatch(color=256)
+    h.paths.add_polyline_path([(0, -0.09), (0.08, -0.045), (0.08, 0.045), (0, 0.09)])
+
+    b = doc.blocks.new("ADCE_TA_2PT")
+    b.add_lwpolyline(tri, close=True)
+    b.add_circle((0.1, 0), 0.1)
+    h = b.add_hatch(color=256)
+    h.paths.add_polyline_path(tri)
+
+    b = doc.blocks.new("Adce_QDG-E")
+    b.add_lwpolyline([(-0.5, 0), (0.5, 0), (0.5, 0.25), (-0.5, 0.25)], close=True)
+    h = b.add_hatch(color=256)
+    h.paths.add_polyline_path([(-0.5, 0), (0.5, 0), (-0.5, 0.25)])
+
+
+# ------------------------------------------------------------------ prancha
+MOLDURA = (0.0, 0.0, 2580.0, 1785.0)
+LEG_BOX = (2075.0, 1154.0, 2517.0, 1729.0)     # mesma região da legenda do AVA3 (deslocada)
+CAR_BOX = (2003.0, 24.0, 2553.0, 854.0)        # mesma região do carimbo do AVA3 (deslocada)
+
+# campos do carimbo (CLAUDE.md: IFES Campus Vitória, Técnico em Eletrotécnica, campo ART, em
+# toda folha; ESCALA: INDICADAS = cada desenho mostra a sua). Valores não informados ficam "?????"
+CARIMBO = [
+    ("TÍTULO", "CASA TESTE - PLANTA, QUADRO DE CARGAS E UNIFILAR"),
+    ("OBRA", "CASA TESTE 8,00 x 10,00 m"),
+    ("PROJETO", "?????"),
+    ("RESPONSÁVEL", "?????"),
+    ("ART", "?????"),
+    ("ESCALA", "INDICADAS"),
+    ("DATA", "?????"),
+    ("PRANCHA", "01/01"),
+]
+
+
+def desenhar_prancha(doc):
+    d = Draw(doc)
+    x1, y1, x2, y2 = MOLDURA
+    d.pline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "FORMATO", closed=True)
+    m = 20.0
+    d.pline([(x1 + m, y1 + m), (x2 - m, y1 + m), (x2 - m, y2 - m), (x1 + m, y2 - m)], "FORMATO",
+            closed=True, width=1.0)
+    desenhar_legenda(d)
+    desenhar_carimbo(d)
+
+
+def desenhar_legenda(d):
+    x1, y1, x2, y2 = LEG_BOX
+    d.pline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "LEGENDA", closed=True)
+    d.text("LEGENDA", ((x1 + x2) / 2, y2 - 22), 14, "LEGENDA", style="T120")
+    d.line((x1, y2 - 42), (x2, y2 - 42), "LEGENDA")
+    itens = [
+        ("ADCE_LINCT", 71.144, "PONTO DE LUZ NO TETO / CAIXA DE PASSAGEM (MÁX. 8 BOCAS)"),
+        ("ADCE_INTS1", 81, "INTERRUPTOR SIMPLES (1,30 m)"),
+        ("ADCE_INTP1", 81, "INTERRUPTOR PARALELO / THREE-WAY (1,30 m)"),
+        ("ADCE_TB_2P", 81, "TOMADA BAIXA 2P+T (0,30 m) 127 V"),
+        ("ADCE_TM_2P", 81, "TOMADA MÉDIA 2P+T (1,30 m) 127 V"),
+        ("ADCE_TA_2PT", 81, "TOMADA ALTA 2P+T (2,00 m) 220 V"),
+        ("Adce_QDG-E", 54, "QUADRO DE DISTRIBUIÇÃO (QDC) h = 1,50 m"),
+    ]
+    y = y2 - 70
+    xs, xt = x1 + 40, x1 + 85
+    for nome, esc, txt in itens:
+        dx = {"ADCE_INTS1": -5, "ADCE_INTP1": -5, "ADCE_TB_2P": -6, "ADCE_TM_2P": -6, "ADCE_TA_2PT": -8}.get(nome, 0)
+        d.block(nome, (xs + dx, y - (6 if nome == "Adce_QDG-E" else 0)), esc, 0, "LEGENDA")
+        d.text(txt, (xt, y), 7, "LEGENDA", align="ml")
+        y -= 40
+    # linhas de eletroduto (cores iguais às da fiação)
+    for cor, lt, txt in ((143, "CONTINUOUS", "ELETRODUTO PRINCIPAL (TRONCO) - TETO, SPLINE"),
+                         (52, "CONTINUOUS", "RAMAL (QD/LUMINÁRIA -> PONTO) - TETO, SPLINE"),
+                         (143, "DASHED", "ELETRODUTO SUBTERRÂNEO (PISO EXTERNO)")):
+        e = d.line((xs - 25, y), (xs + 25, y), "LEGENDA")
+        e.dxf.color = cor
+        e.dxf.linetype = lt
+        d.text(txt, (xt, y), 7, "LEGENDA", align="ml")
+        y -= 34
+    # risquinhos
+    for k, (tk, txt) in enumerate((("F", "FASE"), ("N", "NEUTRO"), ("T", "TERRA"),
+                                    ("R", "RETORNO"))):
+        cx = x1 + 40
+        e = d.line((cx - 12, y), (cx + 12, y), "LEGENDA")
+        e.dxf.color = 52
+        for a, b in {"F": [((cx, y - 6), (cx, y + 6))],
+                     "N": [((cx, y - 6), (cx, y + 6)), ((cx - 2.9, y + 6), (cx, y + 6))],
+                     "T": [((cx, y), (cx, y + 6)), ((cx - 2.4, y + 6), (cx + 2.4, y + 6))],
+                     "R": [((cx, y), (cx, y + 6))]}[tk]:
+            d.line(a, b, "LEGENDA").dxf.color = 52
+        d.text(f"CONDUTOR {txt}", (xt, y), 7, "LEGENDA", align="ml")
+        y -= 28
+
+
+def desenhar_carimbo(d):
+    x1, y1, x2, y2 = CAR_BOX
+    d.pline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "PRANCHA", closed=True, width=1.0)
+    d.text("IFES - CAMPUS VITÓRIA", ((x1 + x2) / 2, y2 - 30), 18, "PRANCHA", style="T120")
+    d.text("CURSO TÉCNICO EM ELETROTÉCNICA", ((x1 + x2) / 2, y2 - 56), 11, "PRANCHA")
+    d.text("PROJETO DE INSTALAÇÕES ELÉTRICAS", ((x1 + x2) / 2, y2 - 80), 10, "PRANCHA")
+    d.line((x1, y2 - 100), (x2, y2 - 100), "PRANCHA")
+    y = y2 - 100
+    passo = (y2 - 100 - y1) / len(CARIMBO)
+    for campo, valor in CARIMBO:
+        d.text(campo, (x1 + 12, y - 16), 8, "PRANCHA", align="ml")
+        d.text(valor, (x1 + 12, y - passo + 24), 13, "PRANCHA", align="ml")
+        y -= passo
+        if y > y1 + 1:
+            d.line((x1, y), (x2, y), "PRANCHA")

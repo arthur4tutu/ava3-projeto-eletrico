@@ -201,7 +201,8 @@ reto/rígido — azul e amarelo.
 
 ### Condomínio
 - 4 casas idênticas (A, B, C, D) + Quadro da Administração (4550W).
-- Rede subterrânea e CGM atendem a soma de tudo (aplicar fator de demanda — PENDENTE, perguntar antes de calcular).
+- Rede subterrânea e CGM atendem a soma de tudo (sem fator de demanda — ver
+  "Norma EDP ES").
 - QDL-6A na área externa (JARDIM/POMAR / QUINTAL): alimenta TUGs de serviço, tartarugas e balizadores.
 
 ### Alturas de instalação
@@ -250,12 +251,10 @@ reto/rígido — azul e amarelo.
 
 ### Pendências (perguntar antes de usar)
 - Fórmula I_C = I0 x FCA x FCT a confirmar com o professor.
-- Terra principal: 10 mm² no projeto x 16 mm² pela NBR 5410 com disjuntor 63A.
 - Revisão: carimbo diz 01, nome do arquivo termina em 3 — padronizar.
-- Fator de demanda (alimentador, rede e CGM): confirmar com o professor.
-- Regra dos 15 kW (até 15 kW bifásico A e B; acima, trifásico — vista nas
-  provas AVA1/AVA2, norma da EDP): NÃO aplicar. Confirmar com o professor junto
-  com o fator de demanda. Até lá, manter BIFÁSICO.
+- casa_teste (16,3 kW) e AVA3 (27,755 kW) passam de 15 kW → pela EDP seriam
+  trifásicos (T1 e T2). Conferir se 27.755 W é de UMA casa (A + B dá só
+  18.043 W). NÃO mudar para trifásico sem o Arthur decidir.
 
 ## Padrão do Arthur — aprendido do AVA3 real (30/10/2026)
 
@@ -391,6 +390,25 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
 - Tab. 40: fator de correção de temperatura (FCT; 35 °C = 0,94).
 - Tab. 42: fator de correção de agrupamento (FCA).
 - Tab. 47: seções mínimas / dados que a questão não fornecer.
+
+## Norma EDP ES (PT.DT.PDN.00061 v12)
+
+### Categoria de atendimento pela CARGA INSTALADA (rede 127/220 V)
+| Categoria | Carga instalada | Disjuntor do padrão | Entrada | Terra (cobre nu) |
+|---|---|---|---|---|
+| U (monofásico) | até 9 kW | 63 A unipolar | 16 mm² | 10 mm² |
+| D (bifásico) | até 15 kW | 63 A bipolar | 16 mm² | 10 mm² |
+| T1 (trifásico) | até 26 kW | 63 A tripolar | 16 mm² | 10 mm² |
+| T2 (trifásico) | 26 a 34 kW | 80 A tripolar | 25 mm² | 16 mm² |
+| T3 (trifásico) | 34 a 41 kW | 100 A tripolar | 35 mm² | não informado |
+
+- O padrão de entrada é dimensionado pela CARGA INSTALADA. NÃO aplicar fator
+  de demanda.
+- Terra do padrão de entrada: pela tabela acima, conforme a categoria.
+- Condomínio horizontal: cada casa é uma unidade consumidora individual, com o
+  seu próprio padrão de entrada; a administração é outra unidade consumidora.
+- Queda de tensão: monofásico 2×, trifásico √3 (confirmado pela EDP). Manter
+  cos φ = 0,90 do curso.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

@@ -213,6 +213,9 @@ reto/rígido — azul e amarelo.
 - CA.8: alvenaria 80x80x60 cm, tampa de concreto
 - CP-10: piso 10x10x6 cm, alumínio
 - Caixa de aterramento: quadrado com X (no Centro de Medição)
+- CP: caixa de passagem 70x70 cm de alvenaria no piso (legenda da AVA2, do
+  professor e do AVA3; bloco `ADCE_CP-ALV-70x70`). É outra caixa — não confundir
+  com a CP-10.
 - Rota dos eletrodutos de piso guiada pelas cotas do terreno (verde).
 
 ### Quadro de cargas
@@ -249,6 +252,10 @@ reto/rígido — azul e amarelo.
 - Fórmula I_C = I0 x FCA x FCT a confirmar com o professor.
 - Terra principal: 10 mm² no projeto x 16 mm² pela NBR 5410 com disjuntor 63A.
 - Revisão: carimbo diz 01, nome do arquivo termina em 3 — padronizar.
+- Fator de demanda (alimentador, rede e CGM): confirmar com o professor.
+- Regra dos 15 kW (até 15 kW bifásico A e B; acima, trifásico — vista nas
+  provas AVA1/AVA2, norma da EDP): NÃO aplicar. Confirmar com o professor junto
+  com o fator de demanda. Até lá, manter BIFÁSICO.
 
 ## Padrão do Arthur — aprendido do AVA3 real (30/10/2026)
 
@@ -287,8 +294,8 @@ condomínio com as casas 1A–6A / 1B–6B e rede externa (1/12.5).
 ### Alturas (texto da legenda do AVA3)
 - Tomada de uso geral baixa: 0,30 m · média: 1,30 m · uso específico alta: 2,00 m, 220 V
 - Interruptores (uma seção, paralelo, duas seções): 1,30 m
-- Quadro de distribuição geral embutido: AVA3 diz 1,30 m; os Complementos dizem
-  QDC 1,50 m → CONFLITO, perguntar ao Arthur antes de usar.
+- Quadro de distribuição geral embutido: 1,50 m (decisão do Arthur; a legenda
+  do AVA3 e a das provas dizem 1,30 m — não usar 1,30).
 
 ### Layers, cores e textos (como no AVA3)
 - ELETRODUTOS cor 51 (ramal amarelo); tronco azul por entidade; SOMENTE_TUBULACAO
@@ -328,6 +335,62 @@ embutido" · "Projetor/espeto de jardim". Só listar na legenda o que o desenho 
 ### Sem poluição visual
 - Nada sobre nada: texto, risquinho, eletroduto, símbolo e porta separados.
 - Só o necessário na prancha; legenda só com os símbolos usados.
+
+## Regras das provas e do professor (aprovadas pelo Arthur em 01/11/2026)
+
+Tiradas das provas AVA1/AVA2, da atividade de three-way e do projeto pronto do
+professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado.
+
+### Previsão de cargas (NBR 5410)
+- Iluminação: área ≤ 6 m² → 100 W; acima, 100 W nos primeiros 6 m² + 60 W a
+  cada 4 m² INTEIROS (ex.: 24,375 m² → 6+4+4+4+4 → 100+4×60 = 340 W).
+- TUG pelo perímetro (arredondar para cima): 1 a cada 5 m nas áreas secas;
+  1 a cada 3,5 m na cozinha e na área de serviço.
+- Banheiro: no mínimo 1 TUG de 600 W junto ao lavatório (o banheiro NÃO usa a
+  regra do perímetro).
+- 600 W nos 3 primeiros pontos de TUG em banheiro, cozinha e área de serviço;
+  os demais pontos, 100 W.
+- Cômodo com área ≤ 6 m² (ex.: corredor): no mínimo 1 TUG de 100 W.
+
+### Condutores e memorial de cálculo
+- Neutro e terra de cada circuito com a MESMA bitola da fase.
+- A tabela (quadro de cargas) tem de bater com o memorial de cálculo: a
+  bitola calculada é a que vai na tabela.
+- Mostrar o cálculo de TODOS os circuitos no memorial (correção do professor:
+  "E o resto?").
+- Na tabela, a correção aparece como I_C = I0 × FCA × FCT. Não mostrar a forma
+  I' = I_P / (FCA × FCT).
+
+### Queda de tensão (circuitos de 2 condutores, 127 V ou 220 V)
+    ΔV  = 2 × I × L × (R × cos φ + X × sen φ)     R e X em Ω/km, L em km
+    ΔV% = ΔV × 100 / V                            V = 127 ou 220
+- Limite: 4%. cos φ = 0,90; sen φ = 0,44.
+- Só usar √3 no lugar de 2 se algum dia o projeto for trifásico.
+
+### Notas da prancha (projeto do professor)
+- "Eletrodutos não cotados serão de ø20 mm."
+- "Condutores não cotados serão de 2,5 mm²."
+- "Tomadas não cotadas serão de 100 W."
+- Eletroduto no piso (entrada/medidor): ø25 PVC rígido.
+- "Fiação de entrada: ver diagrama unifilar e quadro de cargas."
+- Na planta, só escrever o diâmetro do eletroduto quando ele for diferente do
+  padrão (ex.: "ø25" nos troncos que saem do QDLF).
+
+### Interruptores
+- Interruptor de duas seções: as duas letras de comando ao lado (ex.: "d,e");
+  paralelo de duas seções marcado "2x" (como na legenda do professor).
+- Interruptor com o nº do circuito no formato "-1-" e a letra de comando ao lado.
+
+### Legenda (símbolos a mais do professor)
+- "Eletroduto que desce."
+- "Aterramento."
+- Só entram na legenda se o desenho usar.
+
+### Tabelas da NBR 5410 usadas no curso
+- Tab. 36: capacidade de condução de corrente (I0).
+- Tab. 40: fator de correção de temperatura (FCT; 35 °C = 0,94).
+- Tab. 42: fator de correção de agrupamento (FCA).
+- Tab. 47: seções mínimas / dados que a questão não fornecer.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

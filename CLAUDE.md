@@ -77,8 +77,9 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
 
 ## Diagrama unifilar e infraestrutura
 
-- Alimentador de cada casa (ramal até o quadro): 2 Fases + 1 Neutro + 1 Terra.
-  Permite circuitos bifásicos 220V (chuveiro, ar) e 127V (iluminação, TUG).
+- Alimentador de cada casa (ramal até o quadro): 3 Fases + 1 Neutro + 1 Terra
+  (AVA3, trifásico). Circuitos de 220V (chuveiro, ar) entre duas fases e de
+  127V (iluminação, TUG) entre fase e neutro.
 - Iluminação do condomínio (rua): SEM fio de retorno. Acendimento automático
   por fotocélula no quadro da administração. Levar apenas 1 Fase + 1 Neutro
   + 1 Terra de tartaruga em tartaruga e pelos balizadores.
@@ -220,9 +221,9 @@ reto/rígido — azul e amarelo.
 - Rota dos eletrodutos de piso guiada pelas cotas do terreno (verde).
 
 ### Quadro de cargas
-- Fornecimento BIFÁSICO: usar só colunas A e B; coluna C sempre em branco.
-- Circuito 220V entra dividido entre A e B.
-- Conferir: soma A + B deve fechar com o total da tabela.
+- AVA3 é TRIFÁSICO: colunas A, B e C.
+- Circuito 220V entra dividido entre duas fases.
+- Conferir: soma A + B + C deve fechar com o total da tabela.
 
 ### Curvas de disjuntor
 - Curva B: iluminação e TUGs secas (sala, quartos).
@@ -252,9 +253,7 @@ reto/rígido — azul e amarelo.
 ### Pendências (perguntar antes de usar)
 - Fórmula I_C = I0 x FCA x FCT a confirmar com o professor.
 - Revisão: carimbo diz 01, nome do arquivo termina em 3 — padronizar.
-- casa_teste (16,3 kW) e AVA3 (27,755 kW) passam de 15 kW → pela EDP seriam
-  trifásicos (T1 e T2). Conferir se 27.755 W é de UMA casa (A + B dá só
-  18.043 W). NÃO mudar para trifásico sem o Arthur decidir.
+- casa_teste (16,3 kW): pela EDP seria T1 trifásico — decidir depois.
 
 ## Padrão do Arthur — aprendido do AVA3 real (30/10/2026)
 
@@ -409,6 +408,12 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
   seu próprio padrão de entrada; a administração é outra unidade consumidora.
 - Queda de tensão: monofásico 2×, trifásico √3 (confirmado pela EDP). Manter
   cos φ = 0,90 do curso.
+- AVA3: carga instalada 27.755 W (uma casa) → T2: disjuntor 80 A tripolar,
+  condutor 25 mm², terra 16 mm². I = 27.755 / (√3 × 220) = 72,8 A > 63 A.
+  Validação (FCA 1,00, FCT 0,94, 3 condutores carregados): 25 mm² →
+  I_C = 89 × 0,94 = 83,7 A → 72,8 < 80 < 83,7 OK; 16 mm² não atende
+  (68 × 0,94 = 63,9 A). Revisão aplicada em `referencia/AVA3_revisado.dxf`
+  (01/11/2026); o original continua intacto.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

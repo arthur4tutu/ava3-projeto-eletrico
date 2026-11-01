@@ -256,9 +256,12 @@ reto/rígido — azul e amarelo.
   (o trecho entre as luminárias leva os 2 viajantes).
 
 ### Pendências (perguntar antes de usar)
-- Fórmula I_C = I0 x FCA x FCT a confirmar com o professor.
-- Revisão: carimbo diz 01, nome do arquivo termina em 3 — padronizar.
 - casa_teste (16,3 kW): pela EDP seria T1 trifásico — decidir depois.
+
+### Pendências resolvidas (01/11/2026)
+- I_C: resolvido. A correção do professor na AVA2 (I' = I_P / (FCA × FCT)) dá a
+  mesma bitola; manter I_C = I0 × FCA × FCT na tabela.
+- Revisão: o carimbo fica 01; o "3" é só do nome do arquivo.
 
 ## Padrão do Arthur — aprendido do AVA3 real (30/10/2026)
 

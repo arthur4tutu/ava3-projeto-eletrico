@@ -3,6 +3,11 @@
 Projeto residencial (AVA3 — Arthur e Júllya). Siga estas regras em todo
 cálculo, desenho e tabela. Não invente valores: se faltar dado, pergunte.
 
+## Ordem de trabalho
+
+1. Primeiro a CASA.
+2. Depois o CONDOMÍNIO, como ETAPA SEPARADA.
+
 ## Método de dimensionamento (IFES)
 
 Use SEMPRE a regra do curso, não o I_Z puro da NBR 5410:

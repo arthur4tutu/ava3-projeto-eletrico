@@ -114,14 +114,24 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   O quadro do AVA3 também usa 2#10 no chuveiro.
 - Circuito 14 — Máquina de lavar (600W): classificar como TUE (não TUG),
   circuito exclusivo para o motor.
-- Circuito 16 — Área verde/externa (iluminação, 1335 W): PASSA do limite de
-  1270 VA em 127 V. DIVIDIR em 2 circuitos (16A e 16B, ~670 W cada,
-  ~5,3 A), disjuntor 10 A (decisão do Arthur, 26/11/2026). Renumerar quadro
-  e unifilar. A regra antiga "manter 2,5 mm² com 16 A" está CANCELADA.
+- Circuito 16 — Área verde/externa (iluminação, 1335 W): passava do limite de
+  1270 VA em 127 V. DIVIDIDO em 16A e 16B (decisão do Arthur, 26/11/2026),
+  2#2,5, disjuntor 10 A. A regra antiga "manter 2,5 mm² com 16 A" está CANCELADA.
+  - Potência por tipo de ponto — DEFINIDA PELO PROJETISTA (o desenho não trazia
+    a potência de cada ponto; mantido o total de 1335 W): arandela 60 W (valor
+    da legenda), balizador 85 W, projetor/espeto 140 W.
+  - 16A = comandos k + l = 3 arandelas + 2 balizadores = 350 W, fase A
+    (I_P 2,76 A → 2,76 < 10 < 13,53 OK).
+  - 16B = comando m = 5 balizadores + 4 projetores = 985 W, fase C
+    (I_P 7,76 A → 7,76 < 10 < 13,53 OK).
+  - Fases: A 9230 + B 9220 + C 9305 = 27.755 W.
+  - Trechos externos que levam m junto com l/k têm um neutro para cada
+    circuito (rótulos "16A" e "16B" no mesmo grupo).
 - Circuito 17 — Iluminação área íntima (quartos, banheiros, circulação):
-  carga total 660W (não 760W), fio 1,5 mm². No DXF a coluna de fase ainda
-  mostra 600 W → corrigir para 660 W (por isso o total aparece 27.755 num
-  lugar e 27.701 na soma das fases).
+  carga total 660 W (não 760 W), condutor 2#2,5 (decisão do Arthur em
+  26/11/2026). Motivo: o 17 passa no tronco QD → Banho com 5 circuitos
+  (FCA 0,60) e com 1,5 mm² dá I_C = 17,5 × 0,60 × 0,94 = 9,87 A < 10 A.
+  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,53 A → 5,20 < 10 < 13,53 OK.
 - Circuitos 10 a 13 — vale a versão REVISADA (aprovada em 01/11; confirmada
   pelo Arthur em 26/11): 10 = TUG Banheiro Social, 11 = Chuveiro Banheiro
   Social, 12 = TUG Banheiro da Suíte, 13 = Chuveiro Banheiro da Suíte.

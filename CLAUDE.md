@@ -122,8 +122,13 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   carga total 660W (não 760W), fio 1,5 mm². No DXF a coluna de fase ainda
   mostra 600 W → corrigir para 660 W (por isso o total aparece 27.755 num
   lugar e 27.701 na soma das fases).
-- Circuitos 11 e 13 — no DXF os dois aparecem como "Chuveiro – Banheiro
-  Social"; um deve ser da Suíte. PERGUNTAR antes de corrigir o texto.
+- Circuitos 10 a 13 — vale a versão REVISADA (aprovada em 01/11; confirmada
+  pelo Arthur em 26/11): 10 = TUG Banheiro Social, 11 = Chuveiro Banheiro
+  Social, 12 = TUG Banheiro da Suíte, 13 = Chuveiro Banheiro da Suíte.
+  (O DXF original tinha 10 = Suíte, 12 = Social e os dois chuveiros como
+  "Banheiro Social".)
+- Circuito 1 — Iluminação: condutor 2#1,5 (fase + neutro). O "1#1,5" do DXF
+  original era erro (corrigido em `referencia/AVA3_revisado_v2.dxf`).
 - Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
   disjuntor 10A curva C, FCA 0,60. Conferência: 4,72A < 10A < 13,53A.
 

@@ -127,8 +127,11 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   Social, 12 = TUG Banheiro da Suíte, 13 = Chuveiro Banheiro da Suíte.
   (O DXF original tinha 10 = Suíte, 12 = Social e os dois chuveiros como
   "Banheiro Social".)
-- Circuito 1 — Iluminação: condutor 2#1,5 (fase + neutro). O "1#1,5" do DXF
-  original era erro (corrigido em `referencia/AVA3_revisado_v2.dxf`).
+- Circuito 1 — Iluminação (820 W): condutor 2#2,5 (decisão do Arthur em
+  26/11/2026). Motivo: o circuito 1 passa em troncos com 5 circuitos
+  (FCA 0,60) e com 1,5 mm² dá I_C = 17,5 × 0,60 × 0,94 = 9,87 A < 10 A.
+  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,53 A → 6,46 < 10 < 13,53 OK.
+  (O "1#1,5" do DXF original era erro.)
 - Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
   disjuntor 10A curva C, FCA 0,60. Conferência: 4,72A < 10A < 13,53A.
 
@@ -240,13 +243,13 @@ reto/rígido — azul e amarelo.
 - Nada passa sobre o arco/folha das portas: eletroduto, risquinho, nome do
   cômodo ou qualquer texto.
 - Antes de ligar mais um eletroduto numa bola, contar quantos já chegam.
-- LIMITE DE USO: no máximo 6 eletrodutos por caixa octogonal do teto (Aula 6
-  do prof. Ralf: "evitar mais de 6 eletrodutos para caixas octogonais").
-  A caixa tem 8 bocas físicas, mas só 6 podem ser usadas (atualizado em
-  26/11/2026; antes o limite era 8).
-- Se fosse passar de 6: replanejar — mudar a rota do tronco (passar por outra
-  bola) ou usar outra caixa de passagem no teto que ainda não atingiu 6.
-  É questão de planejamento; nenhuma bola pode passar de 6.
+- LIMITE DE USO: as 8 bocas da caixa octogonal real (decisão do Arthur em
+  26/11/2026, que prevalece sobre o "evitar mais de 6 eletrodutos" da Aula 6
+  do prof. Ralf). Caixas com 7 ou 8 eletrodutos estão OK.
+- Continua valendo: no máximo 5 circuitos por eletroduto (Aula 6).
+- Se fosse passar de 8: replanejar — mudar a rota do tronco (passar por outra
+  bola) ou usar outra caixa de passagem no teto que ainda não atingiu 8.
+  É questão de planejamento; nenhuma bola pode passar de 8.
 
 ### Risquinhos (condutores no eletroduto)
 - Fase (F): traço reto cruzando o eletroduto de ponta a ponta.

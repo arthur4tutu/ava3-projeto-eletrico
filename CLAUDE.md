@@ -6,7 +6,56 @@ cálculo, desenho e tabela. Não invente valores: se faltar dado, pergunte.
 ## Ordem de trabalho
 
 1. Primeiro a CASA.
-2. Depois o CONDOMÍNIO, como ETAPA SEPARADA.
+2. O CONDOMÍNIO está DEIXADO DE LADO por enquanto (decisão do Arthur em
+   26/11/2026): não mexer sem ele pedir, mas NÃO apagar nada do condomínio.
+   Ver "Condomínio — em espera".
+
+## Enunciado oficial do AVA3 (prof. Ralf) — `referencia/ralf/AVA3_RESIDENCIAL_2026.pdf`
+
+Atualizado em 26/11/2026 com o material do AVA (enunciado, aulas 2/4/5/6,
+material de apoio REV3, PT.DT.PDN.00061 e 00052). Os PDFs grandes ficam no PC
+do Arthur em C:\Users\Tavar\Downloads\Ralf.
+
+- EDP-ES; 220/127 V estrela; NBR 5410 + normas EDP.
+- Temperatura: AR 35 °C (FCT 0,94) e SOLO 20 °C (FCT 1,00 nos trechos
+  enterrados — Tabela 36, método D; Tabela 40 coluna do solo).
+- Nenhum equipamento dado no projeto pode ser modificado; os não indicados
+  são locados pelo projetista.
+- Critério de MENOR ponto elétrico (mínimo da NBR) em cada cômodo.
+- Área externa com iluminação (arandela ou poste de jardim).
+- Condutores até cada casa: eletrodutos ENTERRADOS com caixa de passagem de
+  alvenaria com tampa de ferro.
+- Entrega: arquivo AutoCAD 2018 (Salvar como DWG 2018). Tarefas 1–3 em A1,
+  Tarefa 4 em A3. Toda prancha com Legenda, Carimbo e Notas.
+- Tarefas: T1 pontos (10/10); T2 distribuição (9,5/10); T3 quadro de carga +
+  unifilar e trifilar (13,5/15); T4 quadro geral demandado e instalado +
+  unifilar geral + layout do padrão de entrada (8/15 — quadro geral não
+  batia com 80 A / 25 mm² de cada casa, unifilar errado por isso, faltou o
+  layout do agrupamento de medição e os alimentadores das casas e do
+  condomínio ficaram incompletos).
+
+### Limites por circuito (Aula 4 — Ralf)
+- Iluminação/TUG: máx. 1270 VA em 127 V ou 2200 VA em 220 V por circuito.
+- TUG: corrente máx. 10 A; equipamento de 10 A ou mais → TUE (circuito próprio).
+- Iluminação e tomadas em circuitos separados; cada circuito com seu neutro.
+- Distribuir as cargas entre A, B e C o mais equilibrado possível.
+
+### Critérios de bitola (Aula 5 — Ralf)
+- Adotar a MAIOR bitola entre: seção mínima (Tab. 47), capacidade de
+  corrente (Tab. 36 com FCT × FCA) e queda de tensão.
+- Terra (Tab. 58) pode ser comum a vários circuitos no mesmo eletroduto,
+  com a maior seção (regra do curso no memorial: mesma bitola da fase).
+
+### Eletrodutos (Aula 6 — Ralf)
+- Taxa máxima de ocupação: 53% (1 cabo), 31% (2 cabos), 40% (3 ou mais).
+  S_cabos = Σ π·D²/4 (D externo do cabo, catálogo Prysmian);
+  S_eletroduto = π·d²/4 com d INTERNO; escolher o menor com 40% ≥ S_cabos.
+- Trecho contínuo máx.: 15 m interno / 30 m externo, menos 3 m por curva de
+  90° (máx. 3 curvas). Passou: caixa de passagem, ou subir 1 bitola a cada
+  6 m (ou fração) excedentes: A = (L_real − L_máx) / 6.
+- Recomendações: máx. 5 circuitos por eletroduto; caixa de parede
+  (4"x2" / 4"x4") com no máximo 4 eletrodutos; caixa octogonal do teto —
+  ver "Limite da caixa de passagem".
 
 ## Método de dimensionamento (IFES)
 
@@ -65,12 +114,16 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   O quadro do AVA3 também usa 2#10 no chuveiro.
 - Circuito 14 — Máquina de lavar (600W): classificar como TUE (não TUG),
   circuito exclusivo para o motor.
-- Circuito 16 — Área verde (iluminação): manter fio 2,5 mm².
-  Adotar FCA 0,70 nesse trajeto (10,51A < 16A < 15,79A). NÃO subir pra 4 mm².
-  Obs: o FCA 0,70 só se justifica se o trecho tiver menos circuitos agrupados
-  no eletroduto — conferir no traçado antes de defender.
+- Circuito 16 — Área verde/externa (iluminação, 1335 W): PASSA do limite de
+  1270 VA em 127 V. DIVIDIR em 2 circuitos (16A e 16B, ~670 W cada,
+  ~5,3 A), disjuntor 10 A (decisão do Arthur, 26/11/2026). Renumerar quadro
+  e unifilar. A regra antiga "manter 2,5 mm² com 16 A" está CANCELADA.
 - Circuito 17 — Iluminação área íntima (quartos, banheiros, circulação):
-  carga total 660W (não 760W), fio 1,5 mm².
+  carga total 660W (não 760W), fio 1,5 mm². No DXF a coluna de fase ainda
+  mostra 600 W → corrigir para 660 W (por isso o total aparece 27.755 num
+  lugar e 27.701 na soma das fases).
+- Circuitos 11 e 13 — no DXF os dois aparecem como "Chuveiro – Banheiro
+  Social"; um deve ser da Suíte. PERGUNTAR antes de corrigir o texto.
 - Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
   disjuntor 10A curva C, FCA 0,60. Conferência: 4,72A < 10A < 13,53A.
 
@@ -89,13 +142,47 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   por fotocélula no quadro da administração. Levar apenas 1 Fase + 1 Neutro
   + 1 Terra de tartaruga em tartaruga e pelos balizadores.
 
-## Quadro da administração (condomínio) — 4550W
+- Padrão de entrada da casa (T2): no DXF ainda aparecem 63 A, DR 63 A e
+  "4x#16t(10)" → trocar por 80 A tripolar, 25 mm², terra 16 mm², eletroduto
+  de entrada PVC 50 mm (terra em PVC 20 mm). DR com corrente nominal ≥ 80 A.
+  Quadro de cada casa, quadro geral e unifilar têm que mostrar os MESMOS
+  valores (foi o erro da T4).
 
-- Iluminação: 800W
-- TUGs de jardim: 1200W
-- Motor do portão: 750W
-- Interfone / CFTV: 300W
-- Bomba da cisterna: 1500W
+## Condomínio — em espera (não apagar; não mexer sem o Arthur pedir)
+
+### Quadro do condomínio pelo ENUNCIADO — QDL-Guarita
+| Equipamento            | Nº | Potência   | Tensão |
+|------------------------|----|------------|--------|
+| Motor portão – Garagem | 1  | 1 cv       | 220 V  |
+| Portão Pedestre        | 1  | 600 W      | 127 V  |
+| Tomadas                | 2  | 600 W      | 220 V  |
+| Iluminação             | –  | projetista | 127 V  |
+
+Decisão do Arthur (26/11/2026): quando voltar ao condomínio, seguir o
+enunciado. O quadro antigo da administração (4550 W: iluminação 800 W, TUGs
+de jardim 1200 W, motor do portão 750 W, interfone/CFTV 300 W, bomba da
+cisterna 1500 W) NÃO existe no enunciado e está descartado.
+
+### Demanda do condomínio — critério RTD 27 (PT.DT.PDN.00052, item 5.5)
+Usado no exemplo do professor (.doc "DEMANDA COLETIVO RESIDENCIAL -
+CONDOMÍNIO HORIZONTAL") para o agrupamento de medição:
+1. Demanda por casa: área útil → Tabela 11 (126 m² → 2,65 kVA;
+   Y = 0,034939 × X^0,895075).
+2. Diversidade: nº de casas → Tabela 12 (4 casas = 3,88; 12 casas = 11,20).
+3. D_casas = D_casa × diversidade.
+4. D_condomínio: iluminação 100% dos primeiros 10 kW + 25% do resto (÷ FP);
+   tomadas 20% (÷ FP); motores pela Tabela 13 (1 cv trifásico = 1,52 kVA;
+   monofásico = 1,56 kVA); outras cargas conforme o uso.
+5. Demanda total = 1,2 × (D_casas + D_condomínio) → Tabela 21 (condutor,
+   disjuntor, eletroduto, terra) → I = S / (√3 × 220) → queda de tensão.
+
+### Pendências do condomínio
+- Nº de casas: o DXF tem QDL-1A…6A e QDL-1B…6B (12); anotação antiga dizia
+  4 casas (A, B, C, D). Arthur não lembra — confirmar antes de calcular.
+  Com 12: 2,65 × 11,20 = 29,68 kVA. Com 4: 2,65 × 3,88 = 10,28 kVA.
+- A nota antiga "sem fator de demanda" vale para o padrão de entrada de
+  CADA casa (carga instalada). Para o agrupamento de medição do condomínio o
+  professor usa a demanda RTD 27 acima — decidir com o Arthur.
 
 ## Padrão das tabelas no CAD
 
@@ -148,9 +235,13 @@ reto/rígido — azul e amarelo.
 - Nada passa sobre o arco/folha das portas: eletroduto, risquinho, nome do
   cômodo ou qualquer texto.
 - Antes de ligar mais um eletroduto numa bola, contar quantos já chegam.
-- Se fosse passar de 8: replanejar — mudar a rota do tronco (passar por outra
-  bola) ou usar outra caixa de passagem no teto que ainda não atingiu 8.
-  É questão de planejamento; nenhuma bola pode estourar 8.
+- LIMITE DE USO: no máximo 6 eletrodutos por caixa octogonal do teto (Aula 6
+  do prof. Ralf: "evitar mais de 6 eletrodutos para caixas octogonais").
+  A caixa tem 8 bocas físicas, mas só 6 podem ser usadas (atualizado em
+  26/11/2026; antes o limite era 8).
+- Se fosse passar de 6: replanejar — mudar a rota do tronco (passar por outra
+  bola) ou usar outra caixa de passagem no teto que ainda não atingiu 6.
+  É questão de planejamento; nenhuma bola pode passar de 6.
 
 ### Risquinhos (condutores no eletroduto)
 - Fase (F): traço reto cruzando o eletroduto de ponta a ponta.
@@ -205,10 +296,8 @@ reto/rígido — azul e amarelo.
 
 ## Complementos do AVA3
 
-### Condomínio
-- 4 casas idênticas (A, B, C, D) + Quadro da Administração (4550W).
-- Rede subterrânea e CGM atendem a soma de tudo (sem fator de demanda — ver
-  "Norma EDP ES").
+### Condomínio (em espera — ver "Condomínio — em espera")
+- Nº de casas PENDENTE (4 ou 12). O quadro de 4550 W foi descartado.
 - QDL-6A na área externa (JARDIM/POMAR / QUINTAL): alimenta TUGs de serviço, tartarugas e balizadores.
 
 ### Alturas de instalação
@@ -371,6 +460,10 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
     ΔV  = 2 × I × L × (R × cos φ + X × sen φ)     R e X em Ω/km, L em km
     ΔV% = ΔV × 100 / V                            V = 127 ou 220
 - Limite: 4%. cos φ = 0,90; sen φ = 0,44.
+  (Aula 5 do Ralf: total de 5% a partir do ponto de entrega; os 4% nos
+  circuitos terminais continuam valendo. Os exemplos da aula usam FP 0,92
+  quando não informado — o projeto mantém 0,90, aprovado em 01/11.)
+- Trechos ENTERRADOS (solo 20 °C): FCT = 1,00 e método D da Tabela 36.
 - Só usar √3 no lugar de 2 se algum dia o projeto for trifásico.
 
 ### Notas da prancha (projeto do professor)

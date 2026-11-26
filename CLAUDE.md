@@ -95,7 +95,7 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
 1. I_P = Potência / Tensão          (ex.: chuveiro 5400/220 = 24,55 A)
 2. Escolher a bitola e corrigir a capacidade do fio:
    I_C = I_0 × FCA × FCT
-   (ex.: 2,5 mm², FCA 0,60, FCT 0,94 → 24 × 0,60 × 0,94 = 13,53 A)
+   (ex.: 2,5 mm², FCA 0,60, FCT 0,94 → 24 × 0,60 × 0,94 = 13,54 A)
 3. Disjuntor I_D: menor valor comercial que proteja o circuito, com
    I_P < I_D < I_C
 4. Validação: se não existir I_D comercial entre I_P e I_C, suba a bitola
@@ -121,9 +121,9 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
     a potência de cada ponto; mantido o total de 1335 W): arandela 60 W (valor
     da legenda), balizador 85 W, projetor/espeto 140 W.
   - 16A = comandos k + l = 3 arandelas + 2 balizadores = 350 W, fase A
-    (I_P 2,76 A → 2,76 < 10 < 13,53 OK).
+    (I_P 2,76 A → 2,76 < 10 < 13,54 OK).
   - 16B = comando m = 5 balizadores + 4 projetores = 985 W, fase C
-    (I_P 7,76 A → 7,76 < 10 < 13,53 OK).
+    (I_P 7,76 A → 7,76 < 10 < 13,54 OK).
   - Fases: A 9230 + B 9220 + C 9305 = 27.755 W.
   - Trechos externos que levam m junto com l/k têm um neutro para cada
     circuito (rótulos "16A" e "16B" no mesmo grupo).
@@ -131,7 +131,7 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   carga total 660 W (não 760 W), condutor 2#2,5 (decisão do Arthur em
   26/11/2026). Motivo: o 17 passa no tronco QD → Banho com 5 circuitos
   (FCA 0,60) e com 1,5 mm² dá I_C = 17,5 × 0,60 × 0,94 = 9,87 A < 10 A.
-  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,53 A → 5,20 < 10 < 13,53 OK.
+  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,54 A → 5,20 < 10 < 13,54 OK.
 - Circuitos 10 a 13 — vale a versão REVISADA (aprovada em 01/11; confirmada
   pelo Arthur em 26/11): 10 = TUG Banheiro Social, 11 = Chuveiro Banheiro
   Social, 12 = TUG Banheiro da Suíte, 13 = Chuveiro Banheiro da Suíte.
@@ -140,10 +140,15 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
 - Circuito 1 — Iluminação (820 W): condutor 2#2,5 (decisão do Arthur em
   26/11/2026). Motivo: o circuito 1 passa em troncos com 5 circuitos
   (FCA 0,60) e com 1,5 mm² dá I_C = 17,5 × 0,60 × 0,94 = 9,87 A < 10 A.
-  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,53 A → 6,46 < 10 < 13,53 OK.
+  Com 2,5 mm²: I_C = 24 × 0,60 × 0,94 = 13,54 A → 6,46 < 10 < 13,54 OK.
   (O "1#1,5" do DXF original era erro.)
-- Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
-  disjuntor 10A curva C, FCA 0,60. Conferência: 4,72A < 10A < 13,53A.
+- Circuitos 10 e 12 — Tomadas de banheiro (600 W cada): fio 2,5 mm²,
+  disjuntor 10 A curva C. FCA pelo pior trecho real (decisão do Arthur,
+  26/11/2026):
+  - 10: FCA 1,00 (ramal QD → tomada 10 sozinho) → I_C = 24 × 1,00 × 0,94 =
+    22,56 A → 4,72 < 10 < 22,56 OK.
+  - 12: FCA 0,60 (tronco QD → Banho, 5 circuitos) → I_C = 13,54 A →
+    4,72 < 10 < 13,54 OK.
 
 ## Ar-condicionados
 
@@ -478,6 +483,17 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
     ΔV  = 2 × I × L × (R × cos φ + X × sen φ)     R e X em Ω/km, L em km
     ΔV% = ΔV × 100 / V                            V = 127 ou 220
 - Limite: 4%. cos φ = 0,90; sen φ = 0,44.
+- R e X (Ω/km) — Prysmian, Tabela 20 (material de apoio REV3 do prof. Ralf),
+  condutos fechados não-magnéticos, circuitos FN/FF/3F:
+  | Seção | R | X |
+  |---|---|---|
+  | 2,5 mm² | 8,87 | 0,15 |
+  | 4 mm²   | 5,52 | 0,14 |
+  | 10 mm²  | 2,19 | 0,13 |
+  Outras seções: pedir ao Arthur (não inventar).
+- L do memorial: medido em planta, do QD ao ponto mais distante de cada
+  circuito, sem as descidas na parede (decisão do Arthur, 26/11/2026).
+- Arredondamento: 24 × 0,60 × 0,94 = 13,536 → 13,54 A (2 casas, arredondando).
   (Aula 5 do Ralf: total de 5% a partir do ponto de entrega; os 4% nos
   circuitos terminais continuam valendo. Os exemplos da aula usam FP 0,92
   quando não informado — o projeto mantém 0,90, aprovado em 01/11.)

@@ -13,6 +13,7 @@ Regras que a geometria respeita (CLAUDE.md):
   do cômodo;
 - QD: retângulo encostado na parede.
 """
+import casa
 from casa_layout import Draw, br
 
 LUMINARIA_R = 0.25          # raio do círculo da luminária (unidade do bloco)
@@ -61,15 +62,17 @@ CAR_BOX = (2003.0, 24.0, 2553.0, 854.0)        # mesma região do carimbo do AVA
 
 # campos do carimbo (CLAUDE.md: IFES Campus Vitória, Técnico em Eletrotécnica, campo ART, em
 # toda folha; ESCALA: INDICADAS = cada desenho mostra a sua). Valores não informados ficam "?????"
+# Campos vêm de "carimbo" no JSON da casa.
+_C = casa.CARIMBO
 CARIMBO = [
-    ("TÍTULO", "CASA TESTE - PLANTA, QUADRO DE CARGAS E UNIFILAR"),
-    ("OBRA", "CASA TESTE 8,00 x 10,00 m"),
-    ("PROJETO", "?????"),
-    ("RESPONSÁVEL", "?????"),
-    ("ART", "?????"),
+    ("TÍTULO", f"{casa.NOME} - PLANTA, QUADRO DE CARGAS E UNIFILAR"),
+    ("OBRA", f"{casa.NOME} {br(casa.LARGURA)} x {br(casa.ALTURA)} m"),
+    ("PROJETO", _C.get("projeto") or "?????"),
+    ("RESPONSÁVEL", _C.get("responsavel") or "?????"),
+    ("ART", _C.get("art") or "?????"),
     ("ESCALA", "INDICADAS"),
-    ("DATA", "?????"),
-    ("PRANCHA", "01/01"),
+    ("DATA", _C.get("data") or "?????"),
+    ("PRANCHA", _C.get("prancha") or "01/01"),
 ]
 
 

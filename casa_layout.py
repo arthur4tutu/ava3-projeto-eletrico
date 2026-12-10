@@ -1,4 +1,4 @@
-"""Geometria da casa de teste (8 m x 10 m) e utilitários de desenho em DXF (ezdxf).
+"""Geometria da casa (lida do JSON por casa.py) e utilitários de desenho em DXF (ezdxf).
 
 Versão Linux do casa_layout.py do Windows (guardado em windows_original/): a geometria é a
 MESMA; o que muda é que, em vez de controlar o AutoCAD por COM, o desenho é escrito num DXF.
@@ -12,47 +12,21 @@ import ezdxf
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.fonts import fonts
 
+import casa
+
 # ---------------------------------------------------------------- arquivos
 PASTA = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(PASTA, "saida")
-OUT = os.path.join(SAIDA, "casa_teste.dxf")
+OUT = os.path.join(SAIDA, f"{casa.SLUG}.dxf")
 
 # origem da planta (canto inferior esquerdo da casa, eixo das paredes), em cm
 BASE = (330.0, 470.0)
 PAREDE = 15.0  # espessura das paredes em cm (igual ao AVA3)
 
-# ---------------------------------------------------------------- cômodos (m)
-def _r(x1, y1, x2, y2):
-    return [(x1, y1), (x2, y1), (x2, y2), (x1, y2)]
-
-
-COMODOS = [
-    # nome, polígono, ponto do rótulo
-    ("SALA", _r(0, 0, 4, 5), (2.0, 2.9)),
-    ("COZINHA", _r(4, 0, 8, 3), (6.0, 1.7)),
-    ("ÁREA DE SERVIÇO", _r(6, 3, 8, 6), (7.0, 4.9)),
-    ("CIRCULAÇÃO", [(0, 5), (4, 5), (4, 3), (6, 3), (6, 6), (8, 6), (8, 7), (0, 7)], (1.6, 6.1)),
-    ("QUARTO 1", _r(0, 7, 3, 10), (1.5, 8.7)),
-    ("QUARTO 2", _r(3, 7, 6, 10), (4.5, 8.7)),
-    ("BANHEIRO", _r(6, 7, 8, 10), (7.0, 8.7)),
-]
-
-# eixos das paredes (m): horizontais (y, x1, x2) e verticais (x, y1, y2)
-PAREDES_H = [(0, 0, 8), (10, 0, 8), (3, 4, 8), (5, 0, 4), (6, 6, 8), (7, 0, 8)]
-PAREDES_V = [(0, 0, 10), (8, 0, 10), (4, 0, 5), (6, 3, 6), (3, 7, 10), (6, 7, 10)]
-
-# portas: (orientação da parede, coordenada da parede, centro do vão, largura, lado da abertura)
-PORTAS = [
-    ("H", 0, 2.0, 0.9, +1),   # entrada (sala)
-    ("V", 4, 1.5, 0.8, +1),   # sala -> cozinha
-    ("H", 5, 3.0, 0.8, +1),   # sala -> circulação
-    ("H", 3, 5.0, 0.8, +1),   # cozinha -> circulação
-    ("H", 3, 7.0, 0.8, +1),   # cozinha -> área de serviço
-    ("V", 8, 4.5, 0.8, -1),   # área de serviço -> externo
-    ("H", 7, 2.2, 0.8, +1),   # quarto 1
-    ("H", 7, 5.2, 0.8, +1),   # quarto 2
-    ("H", 7, 7.0, 0.7, +1),   # banheiro
-]
+# ---------------------------------------------------------------- casa (lida do JSON)
+# cômodos, paredes e portas vêm do arquivo da casa (casa.py; padrão: casas/casa_teste.json)
+COMODOS, PAREDES_H, PAREDES_V, PORTAS = casa.COMODOS, casa.PAREDES_H, casa.PAREDES_V, casa.PORTAS
+LARGURA, ALTURA = casa.LARGURA, casa.ALTURA
 
 
 def cm(x, y):

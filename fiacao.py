@@ -1,4 +1,4 @@
-"""Fiação do casa_teste no padrão REAL do AVA3 (estudado na cópia via ObjectDBX, no Windows).
+"""Fiação da casa no padrão REAL do AVA3 (estudado na cópia via ObjectDBX, no Windows).
 
 Padrão copiado do AVA3 (windows_original/inspecionar_ava3_fiacao.py):
 - eletrodutos = splines na layer ELETRODUTOS; principal do QD ao centro de cada cômodo
@@ -22,6 +22,7 @@ from itertools import combinations
 
 from ezdxf.math import fit_points_to_cad_cv
 
+import casa
 import projeto_eletrico as pe
 from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, caixa_texto, cm,
                          largura_texto, mover_texto, ponto_texto, _ACENTO, _DESCE)
@@ -36,20 +37,13 @@ MARGEM = 1.5
 ESTILO_TXT = "ROMANS"   # estilo dos textos da fiação
 DEBUG = bool(__import__("os").environ.get("DEBUG_FIACAO"))
 
-HUBS = {  # luminária central de cada cômodo (m)
-    "SALA": (2.0, 3.6), "COZINHA": (6.0, 1.5), "ÁREA DE SERVIÇO": (7.0, 4.5),
-    "CIRCULAÇÃO": (2.0, 6.0), "QUARTO 1": (1.5, 8.5), "QUARTO 2": (4.5, 8.5),
-    "BANHEIRO": (7.0, 8.5),
-}
+HUBS = casa.HUBS   # luminária central de cada cômodo (m) — campo "luz_central" do JSON
 # troncos azuis encadeados (o "ônibus" deixa os circuitos de cada cômodo e segue com os demais)
-# A cozinha vem pela sala: o caminho Área de Serviço -> Cozinha só existia passando sobre a
-# porta entre os dois cômodos (o resto da parede é do interruptor "c", das tomadas 7 e do nome
-# do cômodo). Sala -> Cozinha cruza a parede x = 4 acima da porta, sem tocar no arco.
-CADEIAS = [
-    ("BANHEIRO", "QUARTO 2", "QUARTO 1"),
-    ("CIRCULAÇÃO", "SALA", "COZINHA"),
-    ("ÁREA DE SERVIÇO",),
-]
+# — campo "cadeias_tronco" do JSON. Na casa de teste a cozinha vem pela sala: o caminho
+# Área de Serviço -> Cozinha só existia passando sobre a porta entre os dois cômodos.
+CADEIAS = casa.CADEIAS
+# nota do alimentador (o projeto_eletrico.py troca pelo valor calculado do disjuntor geral)
+NOTA_ALIMENTADOR = "ALIMENTADOR DO QD: 3#25(16) mm² (2F+N+T) - VEM DO MEDIDOR (POSIÇÃO A DEFINIR)"
 
 
 # ------------------------------------------------------------------ geometria
@@ -202,7 +196,7 @@ class Fiacao:
         self.banidos_ext = banidos or {}
         self.troncos_sem_grupo = []
         x0, y0 = cm(0, 0)
-        x1, y1 = cm(8, 10)
+        x1, y1 = cm(casa.LARGURA, casa.ALTURA)
         h = PAREDE / 2 + 4
         self.casa = (x0 + h, y0 + h, x1 - h, y1 - h)
 
@@ -974,8 +968,8 @@ class Fiacao:
                                       normal[pt["par"]])
         self.rotulo_perto(qd["ret"], [("QD", 9.6)], (-1, 0))
         # nota do alimentador abaixo do título da planta (perto do QD não há espaço livre)
-        nota = "ALIMENTADOR DO QD: 3#25(16) mm² (2F+N+T) - VEM DO MEDIDOR (POSIÇÃO A DEFINIR)"
-        xn, yn = cm(4, 0)[0], cm(0, 0)[1] - 205
+        nota = NOTA_ALIMENTADOR
+        xn, yn = cm(casa.LARGURA / 2, 0)[0], cm(0, 0)[1] - 205
         rn = tbox(nota, xn, yn, 8.0, "mc")
         if self.livre(rn, dentro_de=(0, 0, 2600, 1800)):
             self.escrever(nota, xn, yn, 8.0)

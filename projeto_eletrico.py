@@ -1,6 +1,9 @@
-"""Etapa 4 — projeto elétrico da casa teste, seguindo o CLAUDE.md (versão DXF / Linux).
+"""Etapa 4 — projeto elétrico da casa, seguindo o CLAUDE.md (versão DXF / Linux).
 
-Premissas (confirmadas com o usuário / tiradas do CLAUDE.md):
+A casa (cômodos, circuitos, tomadas, luzes, interruptores e quadro) é lida de um arquivo JSON
+(casa.py). Sem argumento, usa casas/casa_teste.json.
+
+Premissas da casa de teste (confirmadas com o usuário / tiradas do CLAUDE.md):
 - Cargas mínimas de iluminação e TUG pela NBR 5410 (9.5.2).
 - TUEs: chuveiro 5400 W/220 V, máquina de lavar 600 W/127 V (TUE exclusiva),
   ar-condicionado 12000 BTU / 1690 W/220 V em cada quarto.
@@ -12,49 +15,33 @@ Premissas (confirmadas com o usuário / tiradas do CLAUDE.md):
   I_C = 57 x 0,60 x 0,94 = 32,15 A  ->  24,55 < 32 < 32,15.
 - Capacidade dos condutores: tabela do CLAUDE.md (16 e 25 mm²: NBR 5410 tab. 36, B1).
 
-Uso:  python3 projeto_eletrico.py            (gera saida/casa_teste.dxf do zero)
-      python3 projeto_eletrico.py --rascunho (se a conferência falhar, grava mesmo assim em
-                                              saida/casa_teste_RASCUNHO.dxf para inspeção)
-O casa_teste.dxf só é gravado se TODAS as conferências passarem (igual à versão Windows).
+Uso:  python3 projeto_eletrico.py                       (casa de teste -> saida/casa_teste.dxf)
+      python3 projeto_eletrico.py casas/minha_casa.json  (outra casa -> saida/minha_casa.dxf)
+      --rascunho  se a conferência falhar, grava mesmo assim saida/<casa>_RASCUNHO.dxf
+O DXF só é gravado se TODAS as conferências passarem (igual à versão Windows).
 """
 import csv
 import math
 import os
 import sys
 
+import casa
 from casa_layout import OUT, PAREDE, SAIDA, Draw, br, caixa_texto, cm
 
 FCA, FCT = 0.70, 0.94
-# CLAUDE.md: FCA padrão 0,70; banheiro 0,60. C2 (iluminação que passa pelo banheiro) segue o
-# precedente do circuito 17 do AVA3 (1,5 mm² / 10 A), ou seja, FCA 0,70.
-FCA_CIRC = {9: 0.60, 10: 0.60}
+# CLAUDE.md: FCA padrão 0,70; banheiro 0,60 (campo "fca" do circuito no JSON).
+FCA_CIRC = casa.FCA_CIRC
 IZ_B1 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0, 16.0: 76.0, 25.0: 101.0}
 DISJ = [10, 16, 20, 25, 32, 40, 50, 63, 70, 80, 100]
 
-# ------------------------------------------------------------------ circuitos
+# ------------------------------------------------------------------ circuitos (do JSON)
 # n, tipo, ambiente (local exato), potência W, tensão V, fase(s), seção mínima
-CIRCUITOS = [
-    (1, "Iluminação", "Sala, Cozinha e Área de Serviço", 540, 127, "A", 1.5),
-    (2, "Iluminação", "Quartos 1 e 2, Banheiro e Circulação", 580, 127, "B", 1.5),
-    (3, "TUG's", "Sala e Circulação", 900, 127, "A", 2.5),
-    (4, "TUG's", "Quartos 1 e 2", 600, 127, "A", 2.5),
-    (5, "TUG's", "Cozinha (bancada)", 1200, 127, "A", 2.5),
-    (6, "TUG's", "Cozinha", 700, 127, "B", 2.5),
-    (7, "TUG's", "Área de Serviço", 1200, 127, "B", 2.5),
-    (8, "TUG's", "Área de Serviço", 600, 127, "A", 2.5),
-    (9, "TUG's", "Banheiro", 600, 127, "B", 2.5),
-    (10, "TUE", "Chuveiro Elétrico - Banheiro", 5400, 220, "AB", 10.0),
-    (11, "TUE", "Máquina de Lavar - Área de Serviço", 600, 127, "B", 2.5),
-    (12, "TUE", "Ar-Condicionado 12000 BTU - Quarto 1", 1690, 220, "AB", 2.5),
-    (13, "TUE", "Ar-Condicionado 12000 BTU - Quarto 2", 1690, 220, "AB", 2.5),
-]
-# fio e disjuntor definidos pelo usuário (I_C calculado normalmente)
-FIXOS = {10: dict(secao=10.0, disj=32)}
-# curva do disjuntor (CLAUDE.md): B = iluminação e TUGs secas (sala, quartos, circulação);
-# C = motores, ar-condicionado, banheiro e áreas molhadas (cozinha e área de serviço,
-# definido pelo Arthur em 30/10/2026)
-CURVA = {1: "B", 2: "B", 3: "B", 4: "B", 5: "C", 6: "C", 7: "C", 8: "C", 9: "C", 10: "C",
-         11: "C", 12: "C", 13: "C"}
+CIRCUITOS = casa.CIRCUITOS
+# fio e disjuntor definidos pelo projetista: campos "secao" e "disjuntor" do circuito
+FIXOS = casa.FIXOS
+# curva do disjuntor (CLAUDE.md): B = iluminação e TUGs secas; C = motores, ar-condicionado,
+# banheiro e áreas molhadas. Campo "curva" do circuito.
+CURVA = casa.CURVA
 
 
 def dimensionar(n, pot, v, smin):
@@ -127,57 +114,21 @@ def disj_txt(l):
     return f"{l['d']} 2P {l['curva']}" if l["polos"] == "2P" else f"{l['d']} {l['curva']}"
 
 
-# ------------------------------------------------------------------ pontos na planta
-# (cômodo, parede L/R/B/T da face interna, coordenada da parede (m), posição ao longo (m))
-# tipos: TB (TUG baixa 0,30), TM (TUG média 1,30), TA (TUE alta 2,00 220V)
-TOMADAS = [
-    # sala (x 0-4, y 0-5)
-    ("TB", "L", 0, 1.5, 3, "100W"), ("TB", "L", 0, 3.8, 3, "100W"),
-    ("TB", "T", 5, 1.0, 3, "100W"), ("TB", "R", 4, 3.8, 3, "100W"),
-    # circulação
-    ("TB", "T", 7, 0.8, 3, "100W"), ("TB", "T", 7, 3.6, 3, "100W"),
-    ("TB", "L", 0, 6.0, 3, "100W"), ("TB", "B", 5, 1.2, 3, "100W"),
-    ("TB", "L", 4, 4.0, 3, "100W"),
-    # quartos (x 0-3 / 3-6, y 7-10)
-    # as das paredes x=3 e x=6 ficam em y=9,1 para não cruzar o tronco azul Banheiro->Q2->Q1 (y=8,5)
-    ("TB", "L", 0, 8.5, 4, "100W"), ("TB", "T", 10, 1.5, 4, "100W"), ("TB", "R", 3, 9.1, 4, "100W"),
-    ("TB", "L", 3, 9.1, 4, "100W"), ("TB", "T", 10, 4.5, 4, "100W"), ("TB", "R", 6, 9.1, 4, "100W"),
-    # cozinha (x 4-8, y 0-3)
-    ("TM", "B", 0, 5.5, 5, "600W"), ("TM", "B", 0, 7.0, 5, "600W"),
-    ("TM", "R", 8, 1.5, 6, "600W"), ("TM", "L", 4, 2.5, 6, "100W"),
-    # área de serviço (x 6-8, y 3-6)
-    ("TM", "L", 6, 4.0, 7, "600W"), ("TM", "L", 6, 5.3, 7, "600W"), ("TM", "T", 6, 7.0, 8, "600W"),
-    ("TM", "R", 8, 5.5, 11, "600W"),        # máquina de lavar (TUE)
-    # banheiro (x 6-8, y 7-10)
-    ("TM", "L", 6, 8.0, 9, "600W"),
-    ("TA", "R", 8, 9.5, 10, "5400W"),       # chuveiro
-    # ar-condicionado
-    ("TA", "T", 10, 2.5, 12, "AR 12000 BTU"),
-    ("TA", "T", 10, 3.5, 13, "AR 12000 BTU"),
-]
+# ------------------------------------------------------------------ pontos na planta (do JSON)
+# tomadas: (tipo, parede L/R/B/T da face interna, coordenada da parede (m), posição ao longo (m),
+#           circuito, rótulo); tipos: TB (TUG baixa 0,30), TM (TUG média 1,30), TA (TUE alta 2,00)
+TOMADAS = casa.TOMADAS
 # luminárias: (x, y) m, potência, circuito, comando
-LUZES = [
-    (2.0, 1.4, "140W", 1, "a"), (2.0, 3.6, "140W", 1, "a"),   # sala (280 VA)
-    (6.0, 1.5, "160W", 1, "b"),                               # cozinha
-    (7.0, 4.5, "100W", 1, "c"),                               # área de serviço
-    (2.0, 6.0, "140W", 2, "d"), (5.0, 4.6, "140W", 2, "d"),   # circulação (280 VA)
-    (1.5, 8.5, "100W", 2, "e"), (4.5, 8.5, "100W", 2, "f"),   # quartos
-    (7.0, 8.5, "100W", 2, "g"),                               # banheiro
-]
+LUZES = casa.LUZES
 # interruptores: (parede, coord da parede, posição, comando, circuito, tipo)
-# tipo: "S" simples; "S1"/"S2" three-way (CLAUDE.md): quartos = porta (S1) + cabeceira (S2);
-# circulação = porta da sala (S1) + porta da cozinha, lado do trinco (S2).
-# S1 recebe a fase; S2 devolve o retorno à luminária; entre eles, 2 retornos viajantes.
-INTERRUPTORES = [
-    ("B", 0, 1.3, "a", 1, "S"), ("L", 4, 2.15, "b", 1, "S"), ("B", 3, 6.3, "c", 1, "S"),
-    ("B", 5, 2.35, "d", 2, "S1"), ("B", 3, 5.55, "d", 2, "S2"),
-    ("B", 7, 1.55, "e", 2, "S1"), ("T", 10, 0.9, "e", 2, "S2"),
-    ("B", 7, 4.55, "f", 2, "S1"), ("T", 10, 5.3, "f", 2, "S2"),
-    ("B", 7, 7.6, "g", 2, "S"),
-]
+# tipo: "S" simples; "S1"/"S2" three-way (CLAUDE.md). S1 recebe a fase; S2 devolve o retorno à
+# luminária; entre eles, 2 retornos viajantes.
+INTERRUPTORES = casa.INTERRUPTORES
 BLOCO_INTERRUPTOR = {"S": "ADCE_INTS1", "S1": "ADCE_INTP1", "S2": "ADCE_INTP1"}
 ROT = {"L": 0, "B": 90, "R": 180, "T": 270}
 NORMAL = {"L": (1, 0), "B": (0, 1), "R": (-1, 0), "T": (0, -1)}
+# rotação do bloco do QD por parede (só "R" foi conferido com o AVA3)
+ROT_QD = {"R": 90, "L": 270, "B": 0, "T": 180}
 
 
 def face(par, k, pos):
@@ -215,10 +166,12 @@ def desenhar_pontos(d):
         d.block(BLOCO_INTERRUPTOR[tipo], (x, y), 81, ROT[par], "PONTOS ELÉTRICOS")
         nx, ny = NORMAL[par]
         d.text(cmd, (x + nx * 16 + 8, y + ny * 16), 5.4, "TEXTO ELETRICO")
-    # quadro de distribuição na circulação (parede x = 6, face voltada para -x)
-    x, y = face("R", 6, 5.4)
-    d.block("Adce_QDG-E", (x, y), 54, 90, "QUADROS_E_CAIXAS")
-    d.text("QD", (x - 30, y), 9.6, "TEXTO ELETRICO")
+    # quadro de distribuição (campo "quadro" do JSON)
+    par, k, pos = casa.QUADRO
+    x, y = face(par, k, pos)
+    d.block("Adce_QDG-E", (x, y), 54, ROT_QD[par], "QUADROS_E_CAIXAS")
+    nx, ny = NORMAL[par]
+    d.text("QD", (x + nx * 30, y + ny * 30), 9.6, "TEXTO ELETRICO")
     print(f"  pontos: {len(TOMADAS)} tomadas, {len(LUZES)} luminárias, "
           f"{len(INTERRUPTORES)} interruptores, 1 quadro")
 
@@ -270,7 +223,7 @@ def desenhar_quadro(d, linhas, tot, geral):
     d.text("A", ((xs[11] + xs[12]) / 2, Y0 - 2.4 * HR), 4.5, "ELTEX00")
     d.text("B", ((xs[12] + xs[13]) / 2, Y0 - 2.4 * HR), 4.5, "ELTEX00")
     d.text("C", ((xs[13] + xs[14]) / 2, Y0 - 2.4 * HR), 4.5, "ELTEX00")
-    d.text("QD - CASA TESTE", ((X0 + xs[1]) / 2, (Y0 + y_bot) / 2), 5.7, "ELTEX01", rot=90)
+    d.text(f"QD - {casa.NOME}", ((X0 + xs[1]) / 2, (Y0 + y_bot) / 2), 5.7, "ELTEX01", rot=90)
 
     def row(y, vals):
         for i, v in enumerate(vals):
@@ -318,7 +271,7 @@ def disjuntor(d, x, y, s=24.0):
 def desenhar_unifilar(d, linhas, geral, y_top):
     xl, xr = 1380.0, 1985.0
     yt = y_top - 40
-    d.text("DIAGRAMA UNIFILAR - QD CASA TESTE", ((xl + xr) / 2, yt), 9, "ELTEX01")
+    d.text(f"DIAGRAMA UNIFILAR - QD {casa.NOME}", ((xl + xr) / 2, yt), 9, "ELTEX01")
     d.text("SEM ESCALA", ((xl + xr) / 2, yt - 12), 4.0, "ELETRICA")
     # alimentador
     xa = xl + 40
@@ -374,7 +327,7 @@ def desenhar_unifilar(d, linhas, geral, y_top):
 
 
 def gravar_csv(linhas, tot, geral):
-    with open(os.path.join(SAIDA, "quadro_de_cargas_casa_teste.csv"), "w", newline="", encoding="utf-8-sig") as f:
+    with open(os.path.join(SAIDA, f"quadro_de_cargas_{casa.SLUG}.csv"), "w", newline="", encoding="utf-8-sig") as f:
         wr = csv.writer(f, delimiter=";")
         wr.writerow(["Circuito", "Tipo", "Ambiente", "Potência (W)", "Tensão (V)", "I_P (A)",
                      "Condutor (mm²)", "Terra (mm²)", "Disjuntor (A)", "Curva", "FCA", "I_C (A)",
@@ -427,7 +380,7 @@ def main():
         sys.exit("Soma das fases A + B não fecha com o total da tabela.")
     print(f"  Conferência: A + B = {tot['a']:.0f} + {tot['b']:.0f} = {tot['a'] + tot['b']:.0f} W "
           f"= total da tabela (fase C em branco: fornecimento bifásico)")
-    fora = [l["n"] for l in linhas if l["d"] != 10 and l["n"] != 10]
+    fora = [l["n"] for l in linhas if l["d"] != 10 and l["n"] not in FIXOS]
     if fora:
         sys.exit(f"Circuitos com disjuntor diferente de 10 A: {fora}")
     os.makedirs(SAIDA, exist_ok=True)
@@ -441,6 +394,8 @@ def main():
     import verificar_tronco
     # se o grupo de risquinhos de um tronco não couber, aquela curvatura do tronco é
     # descartada e tudo é refeito do zero (é questão de planejamento — CLAUDE.md)
+    fiacao.NOTA_ALIMENTADOR = (f"ALIMENTADOR DO QD: 3#{geral['s']:g}({geral['terra']:g}) mm² "
+                               "(2F+N+T) - VEM DO MEDIDOR (POSIÇÃO A DEFINIR)")
     banidos = {}
     for tentativa in range(1, 13):
         doc = criar_casa_teste.criar()                   # etapas 2 e 3 (prancha + planta)
@@ -465,7 +420,7 @@ def main():
     cruz_txt = verificar_cruzamentos.verificar(doc)      # nenhum eletroduto sobre risquinho/texto
     if sobre or falhas or probl or reais or pior > 0.01 or cruz or max_bocas > 8 or cruz_txt:
         if "--rascunho" in sys.argv:
-            rasc = os.path.join(SAIDA, "casa_teste_RASCUNHO.dxf")
+            rasc = os.path.join(SAIDA, f"{casa.SLUG}_RASCUNHO.dxf")
             doc.saveas(rasc)
             print("Rascunho (com falhas) gravado para inspeção:", rasc)
         sys.exit("Conferência falhou — desenho NÃO foi salvo.")

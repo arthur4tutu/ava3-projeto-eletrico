@@ -1,9 +1,9 @@
 {
   "nome": "CASA MÉDIA",
   "descricao": "Casa média 12,00 x 14,50 m para testar o programa fora da casa de teste: 3 quartos (1 suíte), 3 banheiros, sala, cozinha, área de serviço, corredor, varanda, quintal fechado e 2 garagens. Trifásica. Medidas escolhidas pelo Claude (pedido do Arthur em 10/12/2026).",
-  "escala_planta": null,
+  "escala_planta": "1:25",
   "ligacao": "trifasica",
-  "carimbo": {"projeto": "?????", "responsavel": "?????", "art": "?????", "data": "?????", "prancha": "01/01"},
+  "carimbo": {"projeto": "Arthur de Almeida Tavares de Jesus - Técnico em Eletrotécnica (em formação)", "responsavel": "PROJETO EXEMPLO - PORTFÓLIO", "art": "PROJETO EXEMPLO - PORTFÓLIO", "data": "12/2026", "prancha": "01/01"},
   "comodos": [
     {"nome": "GARAGEM 1", "poligono": [[0, 0], [3, 0], [3, 6], [0, 6]], "rotulo": [1.5, 1.2], "luz_central": [1.5, 3.0]},
     {"nome": "GARAGEM 2", "poligono": [[3, 0], [6, 0], [6, 6], [3, 6]], "rotulo": [4.5, 1.2], "luz_central": [4.5, 3.0]},

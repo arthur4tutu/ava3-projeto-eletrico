@@ -142,6 +142,13 @@ reto/rígido — azul e amarelo.
   As diagonais vão de FACE INTERNA a face interna da parede (não do eixo); o
   cruzamento das linhas da luminária fica EXATAMENTE no cruzamento das diagonais.
   O programa calcula isso sozinho (casa.py); "fixa": true no JSON desliga.
+- Lado SEM parede (frente da garagem, varanda): a diagonal vai até a PONTA das
+  paredes laterais, que no desenho passam meia parede (7,5 cm) além do eixo.
+- Conferência do Arthur no AutoCAD: LINE de canto a canto (face interna) nas
+  duas diagonais; o cruzamento tem de cair exatamente no ponto onde a linha
+  horizontal e a vertical do ADCE_LINCT se encontram (ponto de inserção).
+- Erros já cometidos (não repetir): medir pelo EIXO da parede (luz ~4 cm fora);
+  parar a diagonal no eixo no lado aberto (luz ~4 cm fora nas garagens/varanda).
 - Cômodo com 2 luminárias (ex.: cozinha): dividir o cômodo ao meio por uma
   linha imaginária no lado maior e centralizar cada luminária na sua metade.
 

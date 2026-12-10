@@ -1,0 +1,3 @@
+romans.lff: "Roman Simplex" do LibreCAD (https://github.com/LibreCAD/LibreCAD, librecad/support/fonts).
+Licença declarada no próprio arquivo: domínio público (fontes Hershey, latim básico) + GPL v2 ou
+posterior (extensões latin-1/latin extended-A, por Rallaz). Usada só para MEDIR textos.

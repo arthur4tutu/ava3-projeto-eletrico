@@ -24,7 +24,7 @@ from ezdxf.math import fit_points_to_cad_cv
 
 import casa
 import projeto_eletrico as pe
-from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, caixa_texto, cm,
+from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, caixa_texto, cm, largura_romans,
                          largura_texto, mover_texto, ponto_texto, _ACENTO, _DESCE)
 from conectar_eletrodutos import caixa_bloco, info_bloco, portas
 
@@ -37,6 +37,8 @@ MARGEM = 1.5
 ESTILO_TXT = "ROMANS"   # estilo dos textos da fiação
 DEBUG = bool(__import__("os").environ.get("DEBUG_FIACAO"))
 
+# nome do cômodo: de preferência a 8 cm da face da parede (o polígono é o eixo)
+FOLGA_NOME_PAREDE = PAREDE / 2 + 8
 HUBS = casa.HUBS   # luminária central de cada cômodo (m) — campo "luz_central" do JSON
 # troncos azuis encadeados (o "ônibus" deixa os circuitos de cada cômodo e segue com os demais)
 # — campo "cadeias_tronco" do JSON. Na casa de teste a cozinha vem pela sala: o caminho
@@ -840,6 +842,21 @@ class Fiacao:
                         w / 2, 0.5 + (0.25 if any(c in _ACENTO for c in s) else 0.0)]
             wa = rel(a["s"])
 
+            def longe_parede(x, y, var, hn, passo_l, ha, dyy):
+                """A caixa com a largura REAL do romans.shx no AutoCAD (largura_romans) fica a
+                pelo menos FOLGA_NOME_PAREDE do eixo das paredes do cômodo (preferência)."""
+                caixas = []
+                for j, lin in enumerate(var):
+                    w = largura_romans(lin, hn, estilo, self.doc)
+                    caixas.append((x - w / 2, y - j * passo_l - hn / 2, x + w / 2,
+                                   y - j * passo_l + hn / 2))
+                w = largura_romans(a["s"], ha, estilo, self.doc)
+                caixas.append((x - w / 2, y - dyy - ha / 2, x + w / 2, y - dyy + ha / 2))
+                f = FOLGA_NOME_PAREDE
+                return all(comodo_de(c) == nome for b in caixas
+                           for c in ((b[0] - f, b[1] - f), (b[2] + f, b[1] - f),
+                                     (b[0] - f, b[3] + f), (b[2] + f, b[3] + f)))
+
             def caixa_txt(x, y, r, h):
                 return (x + r[0] * h - 1.0, y + r[1] * h - 1.0, x + r[2] * h + 1.0, y + r[3] * h + 1.0)
 
@@ -882,19 +899,24 @@ class Fiacao:
                                 any(seg_no_ret(p, q, tudo) for p, q in self.segs_portas):
                             continue
                         fg = folga_prev(tudo)
-                        cands.append((esc, x, y, rs, r2, tudo, fg, hn, ha, dyy, var, passo_l))
-                        if fg >= 18:
+                        cands.append((esc, x, y, rs, r2, tudo, fg, hn, ha, dyy, var, passo_l,
+                                      longe_parede(x, y, var, hn, passo_l, ha, dyy)))
+                        if fg >= 18 and cands[-1][12]:
                             break
-                    if cands and cands[-1][6] >= 18:
+                    if cands and cands[-1][6] >= 18 and cands[-1][12]:
                         break
-                if cands and cands[-1][6] >= 18:
+                # neste tamanho já há lugar bom (mesmo encostado na parede): não diminui a letra
+                if any(c[6] >= 18 for c in cands):
                     break
             escolha = None
             if cands:
                 boas = [c for c in cands if c[6] >= 18]
-                escolha = boas[0] if boas else max(cands, key=lambda c: (c[6], c[0]))
+                longe = [c for c in boas if c[12]]
+                escolha = (longe or boas)[0] if boas else max(cands, key=lambda c: (c[6], c[0]))
+                if not escolha[12]:
+                    print(f"  {nome}: sem lugar a {FOLGA_NOME_PAREDE - PAREDE / 2:.0f} cm da parede")
             if escolha is not None:
-                esc, x, y, rs, r2, tudo, fg, hn, ha, dyy, var, passo_l = escolha
+                esc, x, y, rs, r2, tudo, fg, hn, ha, dyy, var, passo_l, _ = escolha
                 mudou_h = abs(n["h"] - hn) > 1e-6 or abs(a["h"] - ha) > 1e-6
                 if mudou_h:
                     n["e"].dxf.height = hn

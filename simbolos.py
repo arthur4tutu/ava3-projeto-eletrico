@@ -14,7 +14,7 @@ Regras que a geometria respeita (CLAUDE.md):
 - QD: retângulo encostado na parede.
 """
 import casa
-from casa_layout import Draw, br
+from casa_layout import Draw, br, largura_texto
 
 LUMINARIA_R = 0.25          # raio do círculo da luminária (unidade do bloco)
 
@@ -132,6 +132,31 @@ def desenhar_legenda(d):
         y -= 28
 
 
+def _caber_no_carimbo(d, valor, largura, y, passo, h=13.0, h_min=8.0):
+    """Valor do campo do carimbo dentro da caixa: uma linha em altura 13 se couber; senão,
+    duas linhas (quebra no espaço mais perto do meio); se ainda não couber, reduz a altura
+    até 8. Devolve [(texto, y, altura)]."""
+    def larg(t, hh):
+        # folga de 25%: a fonte usada aqui para medir é mais estreita que o romans.shx do
+        # AutoCAD (no AutoCAD o título da casa de teste passava da caixa)
+        return largura_texto(t, hh, "ROMANS", d.doc) * 1.25
+
+    if larg(valor, h) <= largura:
+        return [(valor, y - passo + 24, h)]
+    espacos = [i for i, c in enumerate(valor) if c == " "]
+    if espacos:
+        meio = min(espacos, key=lambda i: abs(i - len(valor) / 2))
+        linhas = [valor[:meio].strip(), valor[meio + 1:].strip()]
+    else:
+        linhas = [valor]
+    while h > h_min and max(larg(t, h) for t in linhas) > largura:
+        h -= 0.5
+    if len(linhas) == 1:
+        return [(linhas[0], y - passo + 24, h)]
+    # duas linhas entre o nome do campo (y - 16) e a linha de baixo (y - passo)
+    return [(linhas[0], y - passo / 2 + 2, h), (linhas[1], y - passo / 2 - h * 1.7 + 2, h)]
+
+
 def desenhar_carimbo(d):
     x1, y1, x2, y2 = CAR_BOX
     d.pline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "PRANCHA", closed=True, width=1.0)
@@ -143,7 +168,8 @@ def desenhar_carimbo(d):
     passo = (y2 - 100 - y1) / len(CARIMBO)
     for campo, valor in CARIMBO:
         d.text(campo, (x1 + 12, y - 16), 8, "PRANCHA", align="ml")
-        d.text(valor, (x1 + 12, y - passo + 24), 13, "PRANCHA", align="ml")
+        for txt, yy, h in _caber_no_carimbo(d, valor, x2 - x1 - 24, y, passo):
+            d.text(txt, (x1 + 12, yy), h, "PRANCHA", align="ml")
         y -= passo
         if y > y1 + 1:
             d.line((x1, y), (x2, y), "PRANCHA")

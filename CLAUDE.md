@@ -449,6 +449,22 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
   (68 × 0,94 = 63,9 A). Revisão aplicada em `referencia/AVA3_revisado.dxf`
   (01/11/2026); o original continua intacto.
 
+## Leitura de planta do arquiteto (importar_planta.py, 10/12/2026)
+
+Tecnologia do Arthur + Claude: lê o DXF do arquiteto (SÓ LEITURA, nunca altera o
+arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
+- Paredes pela layer (PAREDE/WALL/ALVENARIA...; ou --layer-paredes). Portas pelos
+  arcos de 55 a 125 cm; janelas pelas layers de esquadria/peitoril.
+- Funciona com parede inclinada e planta aberta. Nome em 2 linhas ("BANHEIRO" /
+  "SUÍTE") vira um nome só. Vão sem porta até 1,20 m só vira divisa quando separa
+  dois nomes; espaço aberto que continua com vários nomes é cortado reto no meio
+  entre os nomes (marcado "dividido sem parede" — conferir com o Arthur).
+- Testado: casa_media.dxf (14 de 14 cômodos certos) e a planta real do AVA3
+  (10 cômodos; banho/circulação e cozinha/jantar/sala divididos por estimativa).
+- Gera a previsão de cargas da NBR 5410 por cômodo (regras deste arquivo).
+- Sempre conferir a figura _planta.png antes de usar os números.
+- Próxima etapa: pôr os pontos elétricos em cima da planta do próprio arquiteto.
+
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 
 As regras acima continuam valendo igual. Só muda a ferramenta:

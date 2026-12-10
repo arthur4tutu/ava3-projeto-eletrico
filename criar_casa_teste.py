@@ -11,14 +11,15 @@ Paredes (15 cm), portas, nome e área de cada cômodo e cotas gerais iguais ao o
 from shapely.geometry import box
 from shapely.ops import unary_union
 
+import casa
 import simbolos
 from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, area, br, cm,
                          novo_documento, perimetro)
 
 
-# escala da planta: o Arthur informa a cada desenho (normalmente 1:25 ou 1:50). Não escolher
-# sozinho: enquanto não for informada, a planta mostra "ESC. ?????".
-ESCALA_PLANTA = None
+# escala da planta: informada a cada desenho (normalmente 1:25 ou 1:50), campo "escala_planta"
+# do JSON. Não escolher sozinho: enquanto não for informada, a planta mostra "ESC. ?????".
+ESCALA_PLANTA = casa.ESCALA_PLANTA
 
 
 def desenhar_paredes(d):
@@ -76,12 +77,13 @@ def rotular_comodos(d):
         d.text(nome, (x, y + 12), 18, "TEXTO")
         d.text(f"A = {br(a)} m²", (x, y - 14), 10, "TEXTO")
         print(f"  {nome:<16} área {br(a):>6} m²  perímetro {br(perimetro(pts)):>6} m")
-    print(f"  total {br(total)} m² (casa 8,00 x 10,00 = 80,00 m²)")
+    print(f"  total {br(total)} m² (casa {br(casa.LARGURA)} x {br(casa.ALTURA)} = "
+          f"{br(casa.LARGURA * casa.ALTURA)} m²)")
 
 
 def cotas_e_titulo(d, doc):
     x0, y0 = cm(0, 0)
-    x1, y1 = cm(8, 10)
+    x1, y1 = cm(casa.LARGURA, casa.ALTURA)
     h = PAREDE / 2
     estilo = {"dimtxt": 12.0, "dimasz": 8.0, "dimexe": 5.0, "dimexo": 5.0, "dimgap": 3.0,
               "dimtxsty": "ROMANS", "dimdec": 0, "dimlfac": 1.0}
@@ -92,7 +94,8 @@ def cotas_e_titulo(d, doc):
         dim.render()
     xm = (x0 + x1) / 2
     d.text("PLANTA BAIXA - PONTOS ELÉTRICOS", (xm, y0 - 150), 18, "TEXTO")
-    d.text(f"CASA TESTE 8,00 x 10,00 m  -  COTAS EM cm  -  ESC. {ESCALA_PLANTA or '?????'}",
+    d.text(f"{casa.NOME} {br(casa.LARGURA)} x {br(casa.ALTURA)} m  -  COTAS EM cm  -  "
+           f"ESC. {ESCALA_PLANTA or '?????'}",
            (xm, y0 - 178), 10, "TEXTO")
 
 
@@ -115,6 +118,6 @@ if __name__ == "__main__":
     import os
     from casa_layout import SAIDA
     os.makedirs(SAIDA, exist_ok=True)
-    caminho = os.path.join(SAIDA, "casa_teste_planta.dxf")
+    caminho = os.path.join(SAIDA, f"{casa.SLUG}_planta.dxf")
     criar().saveas(caminho)
     print("Salvo:", caminho)

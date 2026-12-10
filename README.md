@@ -1,11 +1,108 @@
 # ava3-projeto-eletrico
 
-Projeto elétrico residencial (AVA3 — Arthur e Júllya, Técnico em Eletrotécnica, IFES Campus Vitória)
-e a casa de teste usada para desenvolver o método.
+Gera o **projeto elétrico residencial completo em DXF** (abre no AutoCAD / AutoCAD Electrical) a
+partir de um arquivo com a descrição da casa: planta baixa com os pontos elétricos, eletrodutos e
+fiação, quadro de cargas e diagrama unifilar.
 
-- `CLAUDE.md` — regras do projeto (cálculo IFES, padrão de desenho do AVA3, padrão do Arthur).
-- `LEIA-ME.md` — como rodar a versão atual (Python + DXF) e o que mudou.
-- `HANDOFF.md` — histórico da versão Windows/AutoCAD.
-- `projeto_eletrico.py` — gera `saida/casa_teste.dxf` (DXF 2018); só salva se todas as conferências passarem.
-- `windows_original/` — versão original para Windows/AutoCAD (COM), sem alteração.
-- `referencia/` — AVA3 em DXF, somente leitura.
+O dimensionamento segue a NBR 5410 e o método ensinado no curso Técnico em Eletrotécnica do
+IFES – Campus Vitória (I_P < I_D < I_C, com I_C = I_0 × FCA × FCT). O desenho só é salvo se
+**todas as conferências passarem**: dimensionamento de cada circuito, textos sem sobreposição,
+eletrodutos sem cruzar, no máximo 8 bocas por caixa, entre outras.
+
+![Planta gerada para a casa de teste](saida/casa_teste_planta.png)
+
+Feito por Arthur Tavares e Júllya Morais para o trabalho AVA3.
+
+## Instalar
+
+Precisa do [Python 3.10 ou mais novo](https://www.python.org/downloads/).
+
+**Windows** (no Prompt de Comando, dentro da pasta do projeto):
+```
+py -m pip install -r requirements.txt
+```
+
+**Linux / macOS:**
+```
+python3 -m pip install -r requirements.txt
+```
+(em algumas distribuições Linux é preciso acrescentar `--break-system-packages` ou usar um
+ambiente virtual)
+
+## Usar
+
+```
+python3 projeto_eletrico.py                        # casa de teste (casas/casa_teste.json)
+python3 projeto_eletrico.py casas/minha_casa.json  # a sua casa
+```
+No Windows, troque `python3` por `py`.
+
+Saídas na pasta `saida/`:
+
+| Arquivo | O que é |
+|---|---|
+| `minha_casa.dxf` | prancha completa: planta, quadro de cargas, unifilar, legenda e carimbo |
+| `quadro_de_cargas_minha_casa.csv` | quadro de cargas para abrir no Excel |
+
+Outras opções:
+
+| Comando | O que faz |
+|---|---|
+| `python3 projeto_eletrico.py minha_casa.json --rascunho` | se alguma conferência falhar, grava mesmo assim `saida/minha_casa_RASCUNHO.dxf` para você ver o problema |
+| `python3 render_png.py minha_casa.json` | gera um PNG da prancha (`saida/minha_casa_preview.png`) |
+
+## Fazer o projeto da sua casa
+
+1. Copie `casas/casa_teste.json` com outro nome, por exemplo `casas/minha_casa.json`
+2. Troque os dados pelos da sua casa (formato abaixo)
+3. Rode `python3 projeto_eletrico.py casas/minha_casa.json`
+4. Se aparecer um erro, ele diz o que está errado no arquivo (por exemplo, uma tomada ligada
+   a um circuito que não existe)
+
+> **Regra do AVA3 que continua valendo:** todo circuito sem fio/disjuntor fixado no JSON precisa
+> fechar com disjuntor de 10 A. Se algum circuito precisar de disjuntor maior (como o chuveiro),
+> informe `secao` e `disjuntor` nele.
+>
+> O traçado automático dos eletrodutos foi desenvolvido e testado na casa de teste. Em plantas
+> muito diferentes as conferências podem falhar; use `--rascunho` para ver onde e abra uma
+> [issue](../../issues) com o seu JSON.
+
+## Formato do arquivo da casa
+
+Medidas em **metros**. A origem `(0, 0)` é o canto inferior esquerdo da casa, no eixo das paredes;
+`x` cresce para a direita e `y` para cima.
+
+| Chave | O que é |
+|---|---|
+| `nome` | nome da obra (aparece no carimbo, no quadro e no unifilar) |
+| `escala_planta` | ex.: `"1:50"`; `null` deixa `ESC. ?????` |
+| `carimbo` | `projeto`, `responsavel`, `art`, `data`, `prancha` (vazio ou ausente = `?????`) |
+| `comodos` | `nome`, `poligono` (cantos), `rotulo` (onde escrever o nome), `luz_central` (luminária de onde saem os eletrodutos do cômodo) |
+| `paredes_horizontais` | `[y, x_inicio, x_fim]` de cada parede |
+| `paredes_verticais` | `[x, y_inicio, y_fim]` de cada parede |
+| `portas` | `parede` (`"H"` ou `"V"`), `coord` (y ou x da parede), `centro` do vão, `largura`, `lado` da abertura (`1` ou `-1`) |
+| `circuitos` | `n`, `tipo`, `ambiente`, `potencia` (W), `tensao` (127 ou 220), `fase` (`"A"`, `"B"` ou `"AB"`), `secao_min` (mm²), `curva` (`"B"` ou `"C"`); opcionais: `fca` (padrão 0,70), `secao` e `disjuntor` para fixar o fio e o disjuntor |
+| `tomadas` | `tipo` (`TB` baixa, `TM` média, `TA` alta), `parede` (face interna: `L` esquerda, `R` direita, `B` baixo, `T` topo), `coord` (x ou y da parede), `pos` (posição ao longo da parede), `circuito`, `rotulo` (`"100W"`, `"600W"`, `"5400W"`...) |
+| `luzes` | `x`, `y`, `potencia`, `circuito`, `comando` (letra) |
+| `interruptores` | `parede`, `coord`, `pos`, `comando`, `circuito`, `tipo` (`S` simples, `S1`/`S2` three-way) |
+| `quadro` | `parede`, `coord`, `pos` do quadro de distribuição |
+| `cadeias_tronco` | ordem em que o eletroduto principal passa pelos cômodos, saindo do quadro (todo cômodo precisa estar em uma cadeia) |
+
+## Arquivos
+
+| Arquivo | Para que serve |
+|---|---|
+| `projeto_eletrico.py` | programa principal: dimensiona, desenha e confere |
+| `casa.py` | lê e confere o arquivo da casa |
+| `casas/` | arquivos das casas (JSON) |
+| `fiacao.py`, `conectar_eletrodutos.py` | traçado dos eletrodutos e da fiação |
+| `criar_casa_teste.py`, `simbolos.py`, `casa_layout.py` | prancha, planta, blocos e utilitários de desenho |
+| `verificar_*.py`, `mover_letras_retorno.py` | conferências do desenho |
+| `render_png.py` | PNG de conferência |
+| `CLAUDE.md`, `LEIA-ME.md`, `HANDOFF.md` | regras do trabalho AVA3 e histórico do desenvolvimento |
+| `windows_original/` | primeira versão, que controlava o AutoCAD no Windows |
+| `referencia/` | o AVA3 original em DXF (somente leitura) |
+
+## Licença
+
+[MIT](LICENSE)

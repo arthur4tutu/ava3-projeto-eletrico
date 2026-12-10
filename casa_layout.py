@@ -79,19 +79,22 @@ _ALINH = {"l": TextEntityAlignment.LEFT, "ml": TextEntityAlignment.MIDDLE_LEFT,
           "c": TextEntityAlignment.CENTER}
 _DESCE = set("gjpqyQ,;()[]{}|_Çç")
 _ACENTO = set("ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜ")
+# Fonte usada para MEDIR os textos (planejamento e conferência de sobreposição). Fica na
+# pasta fontes/ para a medida ser a mesma em qualquer PC: sem ela, cada sistema trocava o
+# romans.shx por uma fonte diferente (no Linux DejaVu; no Windows outra mais larga) e o
+# mesmo JSON dava desenhos diferentes — no Windows a conferência falhava.
+FONTE_MEDIDA = "DejaVuSansCondensed.ttf"
+fonts.font_manager.scan_folder(__import__("pathlib").Path(PASTA) / "fontes")
 _FONTES = {}
 
 
 def largura_texto(s, h, estilo="Standard", doc=None):
     larg = 1.0
-    fonte = "romans.shx"
     if doc is not None and estilo in doc.styles:
-        st = doc.styles.get(estilo)
-        larg = st.dxf.get("width", 1.0) or 1.0
-        fonte = st.dxf.get("font", fonte) or fonte
-    if fonte not in _FONTES:
-        _FONTES[fonte] = fonts.make_font(fonte, 1.0)
-    return _FONTES[fonte].text_width(s) * h * larg
+        larg = doc.styles.get(estilo).dxf.get("width", 1.0) or 1.0
+    if FONTE_MEDIDA not in _FONTES:
+        _FONTES[FONTE_MEDIDA] = fonts.make_font(FONTE_MEDIDA, 1.0)
+    return _FONTES[FONTE_MEDIDA].text_width(s) * h * larg
 
 
 def caixa_texto(e):

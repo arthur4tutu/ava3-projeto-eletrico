@@ -106,6 +106,21 @@ _ACENTO = set("ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜ")
 FONTE_MEDIDA = "DejaVuSansCondensed.ttf"
 fonts.font_manager.scan_folder(__import__("pathlib").Path(PASTA) / "fontes")
 _FONTES = {}
+# Largura REAL no AutoCAD: fontes/romans.lff é a Roman Simplex de Hershey (a mesma desenhada
+# pelo romans.shx do AutoCAD; versão do LibreCAD, domínio público + GPLv2). Use onde o texto
+# precisa CABER num espaço (célula da tabela, caixa do carimbo, cômodo). A DejaVu acima continua
+# na medida do planejamento, para não mudar o resto do desenho.
+FONTE_ROMANS = "romans.lff"
+FOLGA_ROMANS = 1.35  # calibrado pelo print do AutoCAD do Arthur (quadro de cargas): +23% a +33%
+
+
+def largura_romans(s, h, estilo="Standard", doc=None):
+    larg = 1.0
+    if doc is not None and estilo in doc.styles:
+        larg = doc.styles.get(estilo).dxf.get("width", 1.0) or 1.0
+    if FONTE_ROMANS not in _FONTES:
+        _FONTES[FONTE_ROMANS] = fonts.make_font(FONTE_ROMANS, 1.0)
+    return _FONTES[FONTE_ROMANS].text_width(s) * h * larg * FOLGA_ROMANS
 
 
 def largura_texto(s, h, estilo="Standard", doc=None):

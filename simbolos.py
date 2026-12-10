@@ -18,7 +18,7 @@ import os
 import ezdxf
 
 import casa
-from casa_layout import Draw, br, largura_texto
+from casa_layout import Draw, br, largura_romans
 
 LUMINARIA_R = 0.25          # raio do círculo da luminária (unidade do bloco)
 
@@ -121,6 +121,11 @@ def desenhar_legenda(d):
     d.pline([(x1, y1), (x2, y1), (x2, y2), (x1, y2)], "LEGENDA", closed=True)
     d.text("LEGENDA", ((x1 + x2) / 2, y2 - 22), 14, "LEGENDA", style="T120")
     d.line((x1, y2 - 42), (x2, y2 - 42), "LEGENDA")
+
+    def leg_txt(txt, xt, y):
+        # altura 7, ou menor se o texto (na largura real do romans) passaria da borda
+        w = largura_romans(txt, 1.0, d.ESTILO.get("LEGENDA", "ROMANS"), d.doc)
+        d.text(txt, (xt, y), min(7.0, (x2 - 8 - xt) / w), "LEGENDA", align="ml")
     itens = [
         ("ADCE_LINCT", 71.144, "PONTO DE LUZ NO TETO / CAIXA DE PASSAGEM (MÁX. 8 BOCAS)"),
         ("ADCE_INTS1", 81, "INTERRUPTOR SIMPLES (1,30 m)"),
@@ -135,7 +140,7 @@ def desenhar_legenda(d):
     for nome, esc, txt in itens:
         dx = {"ADCE_INTS1": -5, "ADCE_INTP1": -5, "ADCE_TB_2P": -6, "ADCE_TM_2P": -6, "ADCE_TA_2PT": -8}.get(nome, 0)
         d.block(nome, (xs + dx, y - (6 if nome == "Adce_QDG-E" else 0)), esc, 0, "LEGENDA")
-        d.text(txt, (xt, y), 7, "LEGENDA", align="ml")
+        leg_txt(txt, xt, y)
         y -= 40
     # linhas de eletroduto (cores iguais às da fiação)
     for cor, lt, txt in ((143, "CONTINUOUS", "ELETRODUTO PRINCIPAL (TRONCO) - TETO, SPLINE"),
@@ -144,7 +149,7 @@ def desenhar_legenda(d):
         e = d.line((xs - 25, y), (xs + 25, y), "LEGENDA")
         e.dxf.color = cor
         e.dxf.linetype = lt
-        d.text(txt, (xt, y), 7, "LEGENDA", align="ml")
+        leg_txt(txt, xt, y)
         y -= 34
     # risquinhos
     for k, (tk, txt) in enumerate((("F", "FASE"), ("N", "NEUTRO"), ("T", "TERRA"),
@@ -157,7 +162,7 @@ def desenhar_legenda(d):
                      "T": [((cx, y), (cx, y + 6)), ((cx - 2.4, y + 6), (cx + 2.4, y + 6))],
                      "R": [((cx, y), (cx, y + 6))]}[tk]:
             d.line(a, b, "LEGENDA").dxf.color = 52
-        d.text(f"CONDUTOR {txt}", (xt, y), 7, "LEGENDA", align="ml")
+        leg_txt(f"CONDUTOR {txt}", xt, y)
         y -= 28
 
 
@@ -166,9 +171,8 @@ def _caber_no_carimbo(d, valor, largura, y, passo, h=13.0, h_min=8.0):
     duas linhas (quebra no espaço mais perto do meio); se ainda não couber, reduz a altura
     até 8. Devolve [(texto, y, altura)]."""
     def larg(t, hh):
-        # folga de 25%: a fonte usada aqui para medir é mais estreita que o romans.shx do
-        # AutoCAD (no AutoCAD o título da casa de teste passava da caixa)
-        return largura_texto(t, hh, "ROMANS", d.doc) * 1.25
+        # largura real do romans.shx do AutoCAD (no AutoCAD o título passava da caixa)
+        return largura_romans(t, hh, "ROMANS", d.doc)
 
     if larg(valor, h) <= largura:
         return [(valor, y - passo + 24, h)]

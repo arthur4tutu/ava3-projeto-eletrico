@@ -26,7 +26,7 @@ import os
 import sys
 
 import casa
-from casa_layout import OUT, PAREDE, SAIDA, Draw, br, caixa_texto, cm
+from casa_layout import (OUT, PAREDE, SAIDA, Draw, br, caixa_texto, cm, largura_romans)
 
 FCA, FCT = 0.70, 0.94
 # CLAUDE.md: FCA padrão 0,70; banheiro 0,60 (campo "fca" do circuito no JSON).
@@ -241,14 +241,21 @@ def desenhar_quadro(d, linhas, tot, geral):
     d.text("C", ((xs[13] + xs[14]) / 2, Y0 - 2.4 * HR), 4.5, "ELTEX00")
     d.text(f"QD - {casa.NOME}", ((X0 + xs[1]) / 2, (Y0 + y_bot) / 2), 5.7, "ELTEX01", rot=90)
 
+    def caber(v, larg_col, h=4.5, folga=3.0):
+        """Altura do texto para caber na célula com a largura REAL do AutoCAD (romans);
+        antes alguns valores encostavam na linha ou invadiam a célula vizinha."""
+        w = largura_romans(v, 1.0, d.ESTILO.get("ELTEX00", "ROMANS"), d.doc)
+        return min(h, (larg_col - 2 * folga) / w) if w > 0 else h
+
     def row(y, vals):
         for i, v in enumerate(vals):
             if v is None:
                 continue
+            larg = xs[i + 2] - xs[i + 1]
             if i == len(vals) - 1:
-                d.text(v, (xs[i + 1] + 3, y), 4.5, "ELTEX00", align="ml")
+                d.text(v, (xs[i + 1] + 3, y), caber(v, larg), "ELTEX00", align="ml")
             else:
-                d.text(v, ((xs[i + 1] + xs[i + 2]) / 2, y), 4.5, "ELTEX00")
+                d.text(v, ((xs[i + 1] + xs[i + 2]) / 2, y), caber(v, larg), "ELTEX00")
 
     for k, l in enumerate(linhas):
         y = y_head - (k + 0.5) * HR

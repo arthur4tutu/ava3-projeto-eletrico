@@ -24,7 +24,7 @@ from ezdxf.math import fit_points_to_cad_cv
 
 import casa
 import projeto_eletrico as pe
-from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, caixa_texto, cm,
+from casa_layout import (COMODOS, PAREDE, PAREDES_H, PAREDES_V, PORTAS, Draw, caixa_texto, cm, largura_romans,
                          largura_texto, mover_texto, ponto_texto, _ACENTO, _DESCE)
 from conectar_eletrodutos import caixa_bloco, info_bloco, portas
 
@@ -39,8 +39,6 @@ DEBUG = bool(__import__("os").environ.get("DEBUG_FIACAO"))
 
 # nome do cômodo: de preferência a 8 cm da face da parede (o polígono é o eixo)
 FOLGA_NOME_PAREDE = PAREDE / 2 + 8
-# largura real do romans.shx no AutoCAD / largura medida com a fonte de medida
-FATOR_ROMANS = 1.25
 HUBS = casa.HUBS   # luminária central de cada cômodo (m) — campo "luz_central" do JSON
 # troncos azuis encadeados (o "ônibus" deixa os circuitos de cada cômodo e segue com os demais)
 # — campo "cadeias_tronco" do JSON. Na casa de teste a cozinha vem pela sala: o caminho
@@ -845,14 +843,14 @@ class Fiacao:
             wa = rel(a["s"])
 
             def longe_parede(x, y, var, hn, passo_l, ha, dyy):
-                """A caixa com a largura REAL do romans.shx no AutoCAD (FATOR_ROMANS) fica a
+                """A caixa com a largura REAL do romans.shx no AutoCAD (largura_romans) fica a
                 pelo menos FOLGA_NOME_PAREDE do eixo das paredes do cômodo (preferência)."""
                 caixas = []
                 for j, lin in enumerate(var):
-                    w = largura_texto(lin, hn, estilo, self.doc) * FATOR_ROMANS
+                    w = largura_romans(lin, hn, estilo, self.doc)
                     caixas.append((x - w / 2, y - j * passo_l - hn / 2, x + w / 2,
                                    y - j * passo_l + hn / 2))
-                w = largura_texto(a["s"], ha, estilo, self.doc) * FATOR_ROMANS
+                w = largura_romans(a["s"], ha, estilo, self.doc)
                 caixas.append((x - w / 2, y - dyy - ha / 2, x + w / 2, y - dyy + ha / 2))
                 f = FOLGA_NOME_PAREDE
                 return all(comodo_de(c) == nome for b in caixas

@@ -407,6 +407,11 @@ def portas(doc, b):
         xs = [p[0] for p in plin[0]]
         ys = [p[1] for p in plin[0]]
         x0, x1, y0, y1 = min(xs), max(xs), min(ys), max(ys)
+        # bloco original do AVA3: a linha da face passa um pouco das laterais (aba); as
+        # pontas ficam nas laterais do corpo do quadro (pontos abaixo da face)
+        corpo = [p[0] for p in plin[0] if p[1] < y1 - 1e-6]
+        if corpo:
+            x0, x1 = min(corpo), max(corpo)
         ym = (y0 + y1) / 2
         L = x1 - x0
         face = [(mundo(b, x0 + L * f, y1), _rot_dir(b, 0, 1)) for f in (0.2, 0.5, 0.8)]

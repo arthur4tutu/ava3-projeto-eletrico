@@ -48,11 +48,12 @@ def br(v, nd=2):
 
 
 # ---------------------------------------------------------------- layers e estilos
-# Nomes das layers do AVA3. As cores do AVA3 não estão neste PC; estas são provisórias
+# Nomes das layers do AVA3. PONTOS ELÉTRICOS (140) e QUADROS_E_CAIXAS (4) com as cores do AVA3
+# (CLAUDE.md); as demais ainda são provisórias
 # (as entidades da fiação têm cor própria: azul 143, amarelo 52, texto 152, como no AVA3).
 LAYERS = {
-    "0": 7, "PAREDES": 7, "Portas": 8, "TEXTO": 7, "COTAS": 1, "PONTOS ELÉTRICOS": 7,
-    "QUADROS_E_CAIXAS": 7, "ELETRODUTOS": 7, "ELETRODUTO PISO": 5, "TEXTO ELETRICO": 4,
+    "0": 7, "PAREDES": 7, "Portas": 8, "TEXTO": 7, "COTAS": 1, "PONTOS ELÉTRICOS": 140,
+    "QUADROS_E_CAIXAS": 4, "ELETRODUTOS": 7, "ELETRODUTO PISO": 5, "TEXTO ELETRICO": 4,
     "ELAUX00": 8, "ELAUX01": 8, "ELAUX02": 7, "ELTEX00": 7, "ELTEX01": 7, "ELTRIDIS": 7,
     "ETRIBNT": 7, "ELETRICA": 7, "FORMATO": 7, "LEGENDA": 7, "PRANCHA": 7,
 }

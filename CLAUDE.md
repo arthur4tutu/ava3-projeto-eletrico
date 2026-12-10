@@ -431,9 +431,9 @@ As regras acima continuam valendo igual. Só muda a ferramenta:
   biblioteca `ezdxf` (abre direto no AutoCAD Electrical) e conferido por PNG.
 - Rodar sempre `python3 projeto_eletrico.py`; ele só salva o DXF se todas as
   conferências passarem (mesma regra da versão Windows).
-- Os blocos ADCE do AVA3 não estão neste PC: o DXF usa blocos com o MESMO
-  NOME e a mesma geometria básica (círculo da luminária, triângulo da
-  tomada, interruptor, QD). No AutoCAD, um INSERT do AVA3 por cima troca
-  pelos blocos originais.
+- Os blocos ADCE (luminária, interruptor, tomadas TB/TM/TA e QD) são
+  importados do `referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf` (os ORIGINAIS
+  do Arthur). O interruptor paralelo (ADCE_INTP1) é o círculo do ADCE_INTS1
+  preenchido. Só se a referência faltar o programa usa blocos simplificados.
 - A versão original para Windows/AutoCAD está guardada, sem alteração, em
   `windows_original/`. Não apagar.

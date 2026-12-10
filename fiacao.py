@@ -39,6 +39,8 @@ DEBUG = bool(__import__("os").environ.get("DEBUG_FIACAO"))
 
 # nome do cômodo: de preferência a 8 cm da face da parede (o polígono é o eixo)
 FOLGA_NOME_PAREDE = PAREDE / 2 + 8
+# nome do cômodo: de preferência a 25 cm das tomadas e interruptores (espaço para o rótulo deles)
+FOLGA_NOME_PONTO = 25
 HUBS = casa.HUBS   # luminária central de cada cômodo (m) — campo "luz_central" do JSON
 # troncos azuis encadeados (o "ônibus" deixa os circuitos de cada cômodo e segue com os demais)
 # — campo "cadeias_tronco" do JSON. Na casa de teste a cozinha vem pela sala: o caminho
@@ -794,23 +796,31 @@ class Fiacao:
                  (cx + hw + 12, cy), (cx - hw - 12, cy)]
         if acima:
             cand = [(cx, cy + hh + 6), (cx + hw + 4, cy + hh + 6), (cx - hw - 4, cy + hh + 6)] + cand
-        for extra in (0, 8, 16, 24, 32, 40, 48):
-            for x, y in cand:
-                x += nx * extra
-                y += ny * extra
-                rets = []
-                yy = y
-                for s, h in linhas_txt:
-                    rets.append(tbox(s, x, yy, h, "mc"))
-                    yy -= h / 2 + 1.5 + (linhas_txt[1][1] / 2 if len(linhas_txt) > 1 else 0)
-                tudo = (min(r[0] for r in rets), min(r[1] for r in rets),
-                        max(r[2] for r in rets), max(r[3] for r in rets))
-                if self.livre(tudo):
+        # se não houver lugar, tenta o texto miúdo (ex.: "AR 12000 BTU") quebrado em 2 linhas
+        variantes = [linhas_txt]
+        if len(linhas_txt) == 2 and " " in linhas_txt[1][0]:
+            t2, h2 = linhas_txt[1]
+            i = min((i for i, c in enumerate(t2) if c == " "), key=lambda i: abs(i - len(t2) / 2))
+            variantes.append([linhas_txt[0], (t2[:i], h2), (t2[i + 1:], h2)])
+        for linhas in variantes:
+            passo = linhas[1][1] / 2 if len(linhas) > 1 else 0
+            for extra in (0, 8, 16, 24, 32, 40, 48):
+                for x, y in cand:
+                    x += nx * extra
+                    y += ny * extra
+                    rets = []
                     yy = y
-                    for s, h in linhas_txt:
-                        self.escrever(s, x, yy, h, cor=cor)
-                        yy -= h / 2 + 1.5 + (linhas_txt[1][1] / 2 if len(linhas_txt) > 1 else 0)
-                    return True
+                    for s, h in linhas:
+                        rets.append(tbox(s, x, yy, h, "mc"))
+                        yy -= h / 2 + 1.5 + passo
+                    tudo = (min(r[0] for r in rets), min(r[1] for r in rets),
+                            max(r[2] for r in rets), max(r[3] for r in rets))
+                    if self.livre(tudo):
+                        yy = y
+                        for s, h in linhas:
+                            self.escrever(s, x, yy, h, cor=cor)
+                            yy -= h / 2 + 1.5 + passo
+                        return True
         self.falhas += 1
         print(f"  ! sem lugar para o rótulo {linhas_txt}")
         return False
@@ -837,10 +847,14 @@ class Fiacao:
             estilo = n["e"].dxf.get("style", "Standard")
 
             def rel(s):
-                w = largura_texto(s, 1.0, estilo, self.doc)
+                # largura REAL do AutoCAD: o nome é o maior texto da planta e, medido com a fonte
+                # estreita, aparecia cruzado por eletroduto no AutoCAD
+                w = largura_romans(s, 1.0, estilo, self.doc)
                 return [-w / 2, -0.5 - (0.29 if any(c in _DESCE for c in s) else 0.0),
                         w / 2, 0.5 + (0.25 if any(c in _ACENTO for c in s) else 0.0)]
             wa = rel(a["s"])
+            pontos_ret = [bl["ret"] for bl in self.blocos
+                          if bl["nome"].upper().startswith(("ADCE_T", "ADCE_INT"))]
 
             def longe_parede(x, y, var, hn, passo_l, ha, dyy):
                 """A caixa com a largura REAL do romans.shx no AutoCAD (largura_romans) fica a
@@ -853,9 +867,16 @@ class Fiacao:
                 w = largura_romans(a["s"], ha, estilo, self.doc)
                 caixas.append((x - w / 2, y - dyy - ha / 2, x + w / 2, y - dyy + ha / 2))
                 f = FOLGA_NOME_PAREDE
-                return all(comodo_de(c) == nome for b in caixas
+                if not all(comodo_de(c) == nome for b in caixas
                            for c in ((b[0] - f, b[1] - f), (b[2] + f, b[1] - f),
-                                     (b[0] - f, b[3] + f), (b[2] + f, b[3] + f)))
+                                     (b[0] - f, b[3] + f), (b[2] + f, b[3] + f))):
+                    return False
+                # e longe das tomadas/interruptores: o rótulo deles ("11", "600w") é posto depois
+                # e precisa de espaço em volta do símbolo
+                g = FOLGA_NOME_PONTO
+                return not any(b[0] - g < r[2] and r[0] < b[2] + g and
+                               b[1] - g < r[3] and r[1] < b[3] + g
+                               for b in caixas for r in pontos_ret)
 
             def caixa_txt(x, y, r, h):
                 return (x + r[0] * h - 1.0, y + r[1] * h - 1.0, x + r[2] * h + 1.0, y + r[3] * h + 1.0)
@@ -905,8 +926,11 @@ class Fiacao:
                             break
                     if cands and cands[-1][6] >= 18 and cands[-1][12]:
                         break
-                # neste tamanho já há lugar bom (mesmo encostado na parede): não diminui a letra
-                if any(c[6] >= 18 for c in cands):
+                # neste tamanho já há lugar bom e longe da parede/pontos: não diminui a letra;
+                # se só houver lugar encostado, tenta antes com a letra menor (até 2/3)
+                if any(c[6] >= 18 and c[12] for c in cands):
+                    break
+                if esc <= 0.67 and any(c[6] >= 18 for c in cands):
                     break
             escolha = None
             if cands:

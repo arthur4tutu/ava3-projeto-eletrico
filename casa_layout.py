@@ -111,6 +111,8 @@ _FONTES = {}
 # precisa CABER num espaço (célula da tabela, caixa do carimbo, cômodo). A DejaVu acima continua
 # na medida do planejamento, para não mudar o resto do desenho.
 FONTE_ROMANS = "romans.lff"
+# True: TODO texto (planejamento e conferência) é medido na largura real do AutoCAD
+MEDIR_COM_ROMANS = False
 FOLGA_ROMANS = 1.35  # calibrado pelo print do AutoCAD do Arthur (quadro de cargas): +23% a +33%
 
 
@@ -124,6 +126,8 @@ def largura_romans(s, h, estilo="Standard", doc=None):
 
 
 def largura_texto(s, h, estilo="Standard", doc=None):
+    if MEDIR_COM_ROMANS:
+        return largura_romans(s, h, estilo, doc)
     larg = 1.0
     if doc is not None and estilo in doc.styles:
         larg = doc.styles.get(estilo).dxf.get("width", 1.0) or 1.0

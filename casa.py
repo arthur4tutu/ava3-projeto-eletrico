@@ -145,3 +145,87 @@ def _conferir():
 
 
 _conferir()
+
+
+# ---------------------------------------------------------------- luz no centro do cômodo
+# Macete do Arthur: cruzar as diagonais do cômodo (de face interna a face interna da
+# parede) e pôr a luz no cruzamento. Cômodo em L: o retângulo principal. Cômodo com 2 luzes:
+# dividir ao meio no lado maior e centralizar cada luz na sua metade.
+# Uma luz com "fixa": true no JSON fica onde está.
+MEIA_PAREDE_M = 0.075   # metade da parede de 15 cm (casa_layout.PAREDE)
+
+
+def _face(lado, valor, a, b, horizontal):
+    """Posição da face interna do lado do cômodo: recua meia parede se houver parede ali."""
+    paredes = PAREDES_H if horizontal else PAREDES_V
+    for c, p1, p2 in paredes:
+        if abs(c - valor) < 1e-6 and min(p1, p2) < b - 1e-6 and max(p1, p2) > a + 1e-6:
+            return valor + lado * MEIA_PAREDE_M
+    return valor   # lado aberto (sem parede): vai até o eixo
+
+
+def _retangulo_principal(pol):
+    xs, ys = sorted({p[0] for p in pol}), sorted({p[1] for p in pol})
+    if len(pol) == 4 and len(xs) == 2 and len(ys) == 2:
+        return xs[0], ys[0], xs[1], ys[1]
+
+    def dentro(x, y):   # ponto dentro do polígono (raio horizontal)
+        n, ok = len(pol), False
+        for i in range(n):
+            (x1, y1), (x2, y2) = pol[i], pol[(i + 1) % n]
+            if (y1 > y) != (y2 > y) and x < x1 + (y - y1) * (x2 - x1) / (y2 - y1):
+                ok = not ok
+        return ok
+    melhor = None
+    for i, x0 in enumerate(xs):
+        for x1 in xs[i + 1:]:
+            for j, y0 in enumerate(ys):
+                for y1 in ys[j + 1:]:
+                    cel = all(dentro((xs[k] + xs[k + 1]) / 2, (ys[m] + ys[m + 1]) / 2)
+                              for k in range(xs.index(x0), xs.index(x1))
+                              for m in range(ys.index(y0), ys.index(y1)))
+                    if cel and (melhor is None or (x1 - x0) * (y1 - y0) > melhor[0]):
+                        melhor = ((x1 - x0) * (y1 - y0), (x0, y0, x1, y1))
+    return melhor[1]
+
+
+def _centralizar_luzes():
+    global LUZES
+    pos = {}
+    for c in DADOS["comodos"]:
+        pol = [tuple(p) for p in c["poligono"]]
+        x0, y0, x1, y1 = _retangulo_principal(pol)
+        luzes = [l for l in DADOS["luzes"] if not l.get("fixa")
+                 and x0 - 1e-6 <= l["x"] <= x1 + 1e-6 and y0 - 1e-6 <= l["y"] <= y1 + 1e-6]
+        bx0, by0 = min(p[0] for p in pol), min(p[1] for p in pol)
+        bx1, by1 = max(p[0] for p in pol), max(p[1] for p in pol)
+        no_comodo = [l for l in DADOS["luzes"]
+                     if bx0 - 1e-6 <= l["x"] <= bx1 + 1e-6 and by0 - 1e-6 <= l["y"] <= by1 + 1e-6]
+        if not luzes or len(luzes) > 2 or (len(pol) != 4 and len(no_comodo) > 1):
+            continue   # cômodo irregular com mais de uma luz: fica como o projetista pôs
+        fx0 = _face(+1, x0, y0, y1, False)
+        fx1 = _face(-1, x1, y0, y1, False)
+        fy0 = _face(+1, y0, x0, x1, True)
+        fy1 = _face(-1, y1, x0, x1, True)
+        if len(luzes) == 1:
+            alvos = [((fx0 + fx1) / 2, (fy0 + fy1) / 2)]
+        elif fx1 - fx0 >= fy1 - fy0:     # divide no lado maior
+            xm = (x0 + x1) / 2
+            alvos = [((fx0 + xm) / 2, (fy0 + fy1) / 2), ((xm + fx1) / 2, (fy0 + fy1) / 2)]
+            luzes.sort(key=lambda l: l["x"])
+        else:
+            ym = (y0 + y1) / 2
+            alvos = [((fx0 + fx1) / 2, (fy0 + ym) / 2), ((fx0 + fx1) / 2, (ym + fy1) / 2)]
+            luzes.sort(key=lambda l: l["y"])
+        for l, (ax, ay) in zip(luzes, alvos):
+            antigo = (l["x"], l["y"])
+            pos[antigo] = (round(ax, 4), round(ay, 4))
+    for l in DADOS["luzes"]:
+        if (l["x"], l["y"]) in pos:
+            l["x"], l["y"] = pos[(l["x"], l["y"])]
+    for nome, h in list(HUBS.items()):
+        HUBS[nome] = pos.get(h, h)
+    LUZES = [(l["x"], l["y"], l["potencia"], l["circuito"], l["comando"]) for l in DADOS["luzes"]]
+
+
+_centralizar_luzes()

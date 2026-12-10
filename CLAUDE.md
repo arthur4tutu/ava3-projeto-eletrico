@@ -139,6 +139,9 @@ reto/rígido — azul e amarelo.
 ### Posição da luminária (macete do Arthur, 10/12/2026)
 - A luminária fica no CENTRO do cômodo: cruzar as duas diagonais do cômodo
   (ou do retângulo principal, se for em L) e pôr a bola no cruzamento.
+  As diagonais vão de FACE INTERNA a face interna da parede (não do eixo); o
+  cruzamento das linhas da luminária fica EXATAMENTE no cruzamento das diagonais.
+  O programa calcula isso sozinho (casa.py); "fixa": true no JSON desliga.
 - Cômodo com 2 luminárias (ex.: cozinha): dividir o cômodo ao meio por uma
   linha imaginária no lado maior e centralizar cada luminária na sua metade.
 

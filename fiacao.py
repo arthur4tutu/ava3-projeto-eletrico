@@ -229,12 +229,14 @@ class Fiacao:
                 else:
                     self.obst.append((a, b, c, d2))
         h = PAREDE / 2
+        self.paredes = []   # faixas das paredes (o raminho do grupo não atravessa parede)
         for y, x1, x2 in PAREDES_H:
             (a, b), (c, _) = cm(x1, y), cm(x2, y)
-            self.obst.append((a - h, b - h, c + h, b + h))
+            self.paredes.append((a - h, b - h, c + h, b + h))
         for x, y1, y2 in PAREDES_V:
             (a, b), (_, c) = cm(x, y1), cm(x, y2)
-            self.obst.append((a - h, b - h, a + h, c + h))
+            self.paredes.append((a - h, b - h, a + h, c + h))
+        self.obst.extend(self.paredes)
         for ori, k, c, larg, lado in PORTAS:  # folha + arco das portas
             r = larg * 100
             if ori == "H":
@@ -667,7 +669,7 @@ class Fiacao:
         # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
                      (9, 14, 20, 28, 38, 50, 65, 80)),
-                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80, 95, 110, 125))]
+                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
         for t, dist in ((t, dist) for ts, ds in passadas for t in ts for dist in ds):
             cp = B(t)
             q = B(min(t + 0.02, 1))
@@ -692,6 +694,9 @@ class Fiacao:
                             continue
                         # nem passa sobre o arco/folha de uma porta
                         if any(d_seg_seg(cp, ponta, p, q) < 1.0 for p, q in self.segs_portas):
+                            continue
+                        # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
+                        if any(seg_no_ret(cp, ponta, w) for w in self.paredes):
                             continue
                         self._desenhar_grupo(itens, largura, ox, by, lider)
                         self.obst.append(ret)

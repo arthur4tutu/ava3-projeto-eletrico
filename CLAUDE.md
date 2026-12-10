@@ -136,6 +136,12 @@ reto/rígido — azul e amarelo.
      Caixas de Passagem (CP) e ao quadro de cada casa.
    - Retas, com quinas de 90°, acompanhando paredes e ruas.
 
+### Posição da luminária (macete do Arthur, 10/12/2026)
+- A luminária fica no CENTRO do cômodo: cruzar as duas diagonais do cômodo
+  (ou do retângulo principal, se for em L) e pôr a bola no cruzamento.
+- Cômodo com 2 luminárias (ex.: cozinha): dividir o cômodo ao meio por uma
+  linha imaginária no lado maior e centralizar cada luminária na sua metade.
+
 ### Limite da caixa de passagem (bola no teto)
 - Cada bola = caixa de passagem real com NO MÁXIMO 8 bocas de eletroduto.
 - As 8 bocas são FIXAS, como na caixa octogonal real (ensinado pelo Arthur em

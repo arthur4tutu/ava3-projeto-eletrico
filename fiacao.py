@@ -720,8 +720,9 @@ class Fiacao:
         return (str(c), f"#{pe.bit(self.sec[c])}", ticks or self.fios(c), letra)
 
     # ---------------------------------------------------------- rótulos dos pontos
-    def rotulo_perto(self, ret_bloco, linhas_txt, normal):
-        """Coloca um rótulo (1 ou 2 linhas) encostado no bloco, do lado de fora."""
+    def rotulo_perto(self, ret_bloco, linhas_txt, normal, acima=False, cor=AZUL_TXT):
+        """Coloca um rótulo (1 ou 2 linhas) encostado no bloco, do lado de fora.
+        acima=True: tenta primeiro logo acima do símbolo (rótulo do interruptor no AVA3)."""
         cx, cy = (ret_bloco[0] + ret_bloco[2]) / 2, (ret_bloco[1] + ret_bloco[3]) / 2
         hw, hh = (ret_bloco[2] - ret_bloco[0]) / 2, (ret_bloco[3] - ret_bloco[1]) / 2
         nx, ny = normal
@@ -733,6 +734,8 @@ class Fiacao:
                              cy + sg * ty * (hh + 7) + ny * hw * k * 0.6))
         cand += [(cx + nx * (hw + 9), cy + ny * (hh + 9)), (cx, cy + hh + 9), (cx, cy - hh - 9),
                  (cx + hw + 12, cy), (cx - hw - 12, cy)]
+        if acima:
+            cand = [(cx, cy + hh + 6), (cx + hw + 4, cy + hh + 6), (cx - hw - 4, cy + hh + 6)] + cand
         for extra in (0, 8, 16, 24, 32, 40, 48):
             for x, y in cand:
                 x += nx * extra
@@ -747,7 +750,7 @@ class Fiacao:
                 if self.livre(tudo):
                     yy = y
                     for s, h in linhas_txt:
-                        self.escrever(s, x, yy, h)
+                        self.escrever(s, x, yy, h, cor=cor)
                         yy -= h / 2 + 1.5 + (linhas_txt[1][1] / 2 if len(linhas_txt) > 1 else 0)
                     return True
         self.falhas += 1
@@ -964,8 +967,9 @@ class Fiacao:
                                            4.0))
                     self.rotulo_perto(pt["b"]["ret"], linhas_txt, normal[pt["par"]])
                 elif pt["tipo"] == "S":
-                    self.rotulo_perto(pt["b"]["ret"], [(f"{pt['c']} {pt['letra']}", 5.4)],
-                                      normal[pt["par"]])
+                    # padrão do AVA3: circuito e letra juntos ("1d"), em branco, ACIMA do símbolo
+                    self.rotulo_perto(pt["b"]["ret"], [(f"{pt['c']}{pt['letra']}", 5.4)],
+                                      normal[pt["par"]], acima=True, cor=7)
         self.rotulo_perto(qd["ret"], [("QD", 9.6)], (-1, 0))
         # nota do alimentador abaixo do título da planta (perto do QD não há espaço livre)
         nota = NOTA_ALIMENTADOR

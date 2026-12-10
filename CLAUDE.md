@@ -168,6 +168,16 @@ reto/rígido — azul e amarelo.
   risquinhos nem do texto. Cada bloco fica num RAMINHO CURTO reto, próprio,
   em ESPAÇO LIVRE ao lado do eletroduto. Se um spline fosse cruzar o bloco,
   reposicione o bloco para um espaço vazio e desvie a curva por fora dele.
+- Encaixe do raminho (revisão do Arthur, 10/12/2026, igual ao AVA3): o raminho
+  sai da PONTA da base do grupo, INCLINADO cerca de 65° com a horizontal, para
+  FORA da base (dobra clara), e encosta no próprio eletroduto. Nunca quase
+  deitado, parecendo continuação torta da base.
+- O grupo fica PERTO do eletroduto que ele descreve (no máximo 80 cm) e no
+  MESMO CÔMODO do trecho: o raminho não atravessa parede (só pode sair da parede
+  quando o próprio eletroduto corre por dentro dela, como o tronco que desce do
+  QD). Tronco sem grupo por perto parece "fio sem uso".
+- Letras de comando: seguir o alfabeto na ordem (a, b, c...), sem pular nenhuma,
+  inclusive o "l". Conferir no zoom: na fonte ROMANS o "l" é um risco só.
 
 ### Retorno (comando de luz)
 - Sai do interruptor na parede, sobe pelo eletroduto amarelo até a luminária.

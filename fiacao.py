@@ -68,6 +68,11 @@ def sobrepoe(a, b, m=MARGEM):
     return not (a[2] + m <= b[0] or b[2] + m <= a[0] or a[3] + m <= b[1] or b[3] + m <= a[1])
 
 
+def dentro_ret(p, r):
+    """Ponto p dentro do retângulo r (x0, y0, x1, y1)?"""
+    return r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
+
+
 def seg_no_ret(p, q, r):
     """Segmento p-q cruza o retângulo r? (Liang-Barsky)"""
     t0, t1 = 0.0, 1.0
@@ -229,12 +234,14 @@ class Fiacao:
                 else:
                     self.obst.append((a, b, c, d2))
         h = PAREDE / 2
+        self.paredes = []   # faixas das paredes (o raminho do grupo não atravessa parede)
         for y, x1, x2 in PAREDES_H:
             (a, b), (c, _) = cm(x1, y), cm(x2, y)
-            self.obst.append((a - h, b - h, c + h, b + h))
+            self.paredes.append((a - h, b - h, c + h, b + h))
         for x, y1, y2 in PAREDES_V:
             (a, b), (_, c) = cm(x, y1), cm(x, y2)
-            self.obst.append((a - h, b - h, a + h, c + h))
+            self.paredes.append((a - h, b - h, a + h, c + h))
+        self.obst.extend(self.paredes)
         for ori, k, c, larg, lado in PORTAS:  # folha + arco das portas
             r = larg * 100
             if ori == "H":
@@ -303,7 +310,9 @@ class Fiacao:
     # forma = (a, b): comprimento das tangentes de saída e de chegada / distância entre bocas
     FORMAS = [(0.35, 0.35), (0.25, 0.25), (0.45, 0.45), (0.5, 0.25), (0.25, 0.5),
               (0.18, 0.18), (0.6, 0.6), (0.65, 0.35), (0.35, 0.65), (0.12, 0.12),
-              (0.8, 0.8), (0.8, 0.4), (0.4, 0.8)]
+              (0.8, 0.8), (0.8, 0.4), (0.4, 0.8),
+              # só testadas quando nenhuma das anteriores ficou sem conflito
+              (1.0, 1.0), (1.0, 0.5), (0.5, 1.0), (1.2, 0.6), (0.6, 1.2), (0.08, 0.08)]
 
     def curva(self, e0, e3, forma, n=40):
         """Eletroduto de uma boca até outra (Bézier cúbica): SAI reto da boca de origem, na
@@ -380,7 +389,11 @@ class Fiacao:
                 # luminária (o retorno já chega nela)
                 tom = [pt for pt in caixas[hub] if pt["tipo"] == "T" or
                        (pt["tipo"] == "S" and pt["letra"] == sec["letra"])]
-                mv = min(tom, key=lambda pt: math.dist(pt["p"], sec["p"]))
+                # sai da bola central o ponto que MAIS se aproxima indo para a outra luminária
+                # (longe da central e perto da outra): num cômodo comprido (corredor em L) o
+                # interruptor da outra ponta vai para a luminária de lá
+                hp = luz_b[hub]["ins"]
+                mv = max(tom, key=lambda pt: math.dist(pt["p"], hp) - math.dist(pt["p"], sec["p"]))
                 caixas[hub].remove(mv)
                 caixas.setdefault((sec["p"], "sec"), []).append(mv)
                 sec.setdefault("filhos", []).append(mv)
@@ -418,6 +431,7 @@ class Fiacao:
             for lado in ("b0", "b2"):
                 uso.setdefault(id(l[lado]), (l[lado], []))[1].append((i, lado))
         opcoes = {}       # id(caixa) -> [ [(lig, lado, porta), ...] , ... ] da melhor para a pior
+        sem_boca = set()  # ligações que não couberam nas bocas de uma caixa
         for bid, (b, itens) in uso.items():
             ps = self._portas(b)
             if len(ps) == 1:
@@ -428,6 +442,10 @@ class Fiacao:
                 avisos.append(f"{b['nome']} em {comodo_de(self._centro(b))}: {len(itens)} "
                               f"eletrodutos para {len(ps)} bocas")
                 self.falhas += 1
+                # os que sobram não são desenhados (a conferência já falhou); sem isso o
+                # planejamento parava com erro em vez de mostrar o rascunho
+                for i, lado in itens[len(ps):]:
+                    sem_boca.add(i)
                 itens = itens[:len(ps)]
             c = self._centro(b)
             alvos = {(i, lado): self._centro(ligs[i]["b2" if lado == "b0" else "b0"])
@@ -444,6 +462,14 @@ class Fiacao:
                     cands.append((custo, dist))
             cands.sort(key=lambda x: x[0])
             opcoes[bid] = [d for _, d in cands[:10]]
+
+        if sem_boca:
+            ligs_ok = [l for i, l in enumerate(ligs) if i not in sem_boca]
+            troncos[:] = [l for l in troncos if l in ligs_ok]
+            ramais[:] = [l for l in ramais if l in ligs_ok]
+            for bid in list(opcoes):
+                opcoes[bid] = [[(it, k) for it, k in d if it[0] not in sem_boca]
+                               for d in opcoes[bid]]
 
         def aplicar(idx):
             for bid, lst in opcoes.items():
@@ -644,16 +670,36 @@ class Fiacao:
 
     def grupo(self, B, clusters, dentro_de=None, dono=None):
         itens, largura, rel, rets = self._layout(clusters)
-        for t in (0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88):
+        # 1ª passada: os lugares de sempre; 2ª (só se a 1ª não achou): mais pontos ao longo da
+        # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
+        passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
+                     (9, 14, 20, 28, 38, 50, 65, 80)),
+                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
+        # raminho como no AVA3: sai da ponta da base inclinado (~65° com a horizontal), seguindo
+        # para fora da base, até encostar no eletroduto. Só se não couber assim, usa a normal.
+        ang = math.radians(65)
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        def opcoes(cp, nx, ny, dist):
+            for sy in (1, -1):
+                for sx in (1, -1):
+                    yield cp[0] + sx * ca * dist, cp[1] + sy * sa * dist, sx, True
+            for sg in (1, -1):
+                for lado in (1, -1):        # base para a direita ou esquerda do ponto
+                    yield cp[0] + sg * nx * dist, cp[1] + sg * ny * dist, lado, False
+
+        for inclinado, t, dist in ((i, t, dist) for i in (True, False) for ts, ds in passadas
+                                   for t in ts for dist in ds):
             cp = B(t)
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))
             L = math.dist(p_, q) or 1
             nx, ny = -(q[1] - p_[1]) / L, (q[0] - p_[0]) / L
-            for dist in (9, 14, 20, 28, 38, 50, 65, 80):
-                for sg in (1, -1):
-                    bx, by = cp[0] + sg * nx * dist, cp[1] + sg * ny * dist
-                    for lado in (1, -1):        # base para a direita ou esquerda do ponto
+            if True:
+                for bx, by, lado, inc in opcoes(cp, nx, ny, dist):
+                    if inc != inclinado:
+                        continue
+                    if True:
                         ox = bx if lado > 0 else bx - largura
                         ret = (ox + rel[0], by + rel[1], ox + rel[2], by + rel[3])
                         ponta = (bx, by)
@@ -669,6 +715,16 @@ class Fiacao:
                         # nem passa sobre o arco/folha de uma porta
                         if any(d_seg_seg(cp, ponta, p, q) < 1.0 for p, q in self.segs_portas):
                             continue
+                        # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
+                        # (só vale sair da parede onde o próprio trecho corre por dentro dela)
+                        if any(seg_no_ret(cp, ponta, w) for w in self.paredes
+                               if not all(dentro_ret(pt, w) for pt in (p_, cp, q))):
+                            continue
+                        # o raminho inclinado não volta a cruzar o próprio eletroduto
+                        if inclinado and dono in self.segs_curva:
+                            m0 = (cp[0] + 0.15 * (bx - cp[0]), cp[1] + 0.15 * (by - cp[1]))
+                            if any(d_seg_seg(m0, ponta, p, q) < 1.0 for p, q in self.segs_curva[dono]):
+                                continue
                         self._desenhar_grupo(itens, largura, ox, by, lider)
                         self.obst.append(ret)
                         for r in rets:

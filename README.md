@@ -76,17 +76,24 @@ Medidas em **metros**. A origem `(0, 0)` é o canto inferior esquerdo da casa, n
 |---|---|
 | `nome` | nome da obra (aparece no carimbo, no quadro e no unifilar) |
 | `escala_planta` | ex.: `"1:50"`; `null` deixa `ESC. ?????` |
+| `ligacao` | `"bifasica"` (2F+N+T, padrão se faltar) ou `"trifasica"` (3F+N+T) |
 | `carimbo` | `projeto`, `responsavel`, `art`, `data`, `prancha` (vazio ou ausente = `?????`) |
 | `comodos` | `nome`, `poligono` (cantos), `rotulo` (onde escrever o nome), `luz_central` (luminária de onde saem os eletrodutos do cômodo) |
 | `paredes_horizontais` | `[y, x_inicio, x_fim]` de cada parede |
 | `paredes_verticais` | `[x, y_inicio, y_fim]` de cada parede |
 | `portas` | `parede` (`"H"` ou `"V"`), `coord` (y ou x da parede), `centro` do vão, `largura`, `lado` da abertura (`1` ou `-1`) |
-| `circuitos` | `n`, `tipo`, `ambiente`, `potencia` (W), `tensao` (127 ou 220), `fase` (`"A"`, `"B"` ou `"AB"`), `secao_min` (mm²), `curva` (`"B"` ou `"C"`); opcionais: `fca` (padrão 0,70), `secao` e `disjuntor` para fixar o fio e o disjuntor |
+| `circuitos` | `n`, `tipo`, `ambiente`, `potencia` (W), `tensao` (127 ou 220), `fase` (bifásica: `"A"`, `"B"` ou `"AB"`; trifásica: também `"C"`, `"BC"` e `"CA"`; circuito de 220 V usa duas fases), `secao_min` (mm²), `curva` (`"B"` ou `"C"`); opcionais: `fca` (padrão 0,70), `secao` e `disjuntor` para fixar o fio e o disjuntor |
 | `tomadas` | `tipo` (`TB` baixa, `TM` média, `TA` alta), `parede` (face interna: `L` esquerda, `R` direita, `B` baixo, `T` topo), `coord` (x ou y da parede), `pos` (posição ao longo da parede), `circuito`, `rotulo` (`"100W"`, `"600W"`, `"5400W"`...) |
 | `luzes` | `x`, `y`, `potencia`, `circuito`, `comando` (letra) |
 | `interruptores` | `parede`, `coord`, `pos`, `comando`, `circuito`, `tipo` (`S` simples, `S1`/`S2` three-way) |
 | `quadro` | `parede`, `coord`, `pos` do quadro de distribuição |
-| `cadeias_tronco` | ordem em que o eletroduto principal passa pelos cômodos, saindo do quadro (todo cômodo precisa estar em uma cadeia) |
+| `cadeias_tronco` | ordem em que o eletroduto principal passa pelos cômodos, saindo do quadro (todo cômodo precisa estar em uma cadeia; no máximo 5 cadeias, uma por boca do QD) |
+
+A planta cabe na prancha até cerca de **12,0 x 14,9 m**. Até 9,3 x 12,6 m ela fica na posição de
+sempre; maior que isso, anda para a esquerda e/ou para baixo só o necessário.
+
+No trifásico o alimentador é dimensionado pela carga instalada com I = P / (√3 × 220), 3
+condutores carregados (Norma EDP ES no CLAUDE.md), e a conferência passa a ser A + B + C = total.
 
 ## Arquivos
 

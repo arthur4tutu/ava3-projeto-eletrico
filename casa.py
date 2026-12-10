@@ -19,6 +19,10 @@ PADRAO = os.path.join(PASTA, "casas", "casa_teste.json")
 PAREDES_VALIDAS = ("L", "R", "B", "T")   # esquerda, direita, baixo, topo (face interna)
 TIPOS_TOMADA = ("TB", "TM", "TA")
 TIPOS_INTERRUPTOR = ("S", "S1", "S2")
+BOCAS_QD = 5   # entradas de eletroduto do QD (conectar_eletrodutos.portas): 1 tronco por cadeia
+# fases aceitas em cada tipo de ligação (campo "ligacao" do JSON; padrão bifásica)
+FASES_VALIDAS = {"bifasica": ("A", "B", "AB"),
+                 "trifasica": ("A", "B", "C", "AB", "BC", "CA")}
 
 
 def _caminho():
@@ -51,6 +55,10 @@ SLUG = os.path.splitext(os.path.basename(ARQUIVO))[0]
 NOME = DADOS["nome"]
 ESCALA_PLANTA = DADOS.get("escala_planta")
 CARIMBO = DADOS.get("carimbo", {})
+# "bifasica" (2F+N+T, padrão) ou "trifasica" (3F+N+T)
+LIGACAO = DADOS.get("ligacao", "bifasica")
+TRIFASICA = LIGACAO == "trifasica"
+FASES = ("A", "B", "C") if TRIFASICA else ("A", "B")
 
 # ---------------------------------------------------------------- planta
 COMODOS = [(c["nome"], [tuple(p) for p in c["poligono"]], tuple(c["rotulo"]))
@@ -92,9 +100,15 @@ def _conferir():
     ns = [c[0] for c in CIRCUITOS]
     if len(set(ns)) != len(ns):
         _erro("há dois circuitos com o mesmo número")
+    if LIGACAO not in FASES_VALIDAS:
+        _erro(f'ligacao deve ser uma de {tuple(FASES_VALIDAS)}')
+    validas = FASES_VALIDAS[LIGACAO]
     for c in DADOS["circuitos"]:
-        if c["fase"] not in ("A", "B", "AB"):
-            _erro(f'circuito {c["n"]}: fase deve ser "A", "B" ou "AB"')
+        if c["fase"] not in validas:
+            _erro(f'circuito {c["n"]}: na ligação {LIGACAO} a fase deve ser uma de {validas}')
+        if (len(c["fase"]) == 2) != (c["tensao"] == 220):
+            _erro(f'circuito {c["n"]}: circuito de 220 V usa duas fases (ex.: "AB"); '
+                  f'de 127 V, uma fase')
         if c["curva"] not in ("B", "C", "D"):
             _erro(f'circuito {c["n"]}: curva do disjuntor deve ser "B", "C" ou "D"')
     for t in DADOS["tomadas"]:
@@ -121,6 +135,9 @@ def _conferir():
         for n in cadeia:
             if n not in nomes:
                 _erro(f'cadeias_tronco: o cômodo "{n}" não existe')
+    if len(CADEIAS) > BOCAS_QD:
+        _erro(f"cadeias_tronco: {len(CADEIAS)} cadeias, mas o QD tem só {BOCAS_QD} bocas "
+              f"(3 na face e 1 em cada ponta); junte cadeias para sair no máximo {BOCAS_QD} troncos")
     nas_cadeias = [n for cadeia in CADEIAS for n in cadeia]
     faltam = [n for n in nomes if n not in nas_cadeias]
     if faltam:

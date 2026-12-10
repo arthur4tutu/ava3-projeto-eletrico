@@ -32,6 +32,10 @@ FCA, FCT = 0.70, 0.94
 # CLAUDE.md: FCA padrão 0,70; banheiro 0,60 (campo "fca" do circuito no JSON).
 FCA_CIRC = casa.FCA_CIRC
 IZ_B1 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0, 16.0: 76.0, 25.0: 101.0}
+# alimentador trifásico: 3 condutores carregados (NBR 5410 tab. 36, B1; CLAUDE.md: 16 -> 68 A,
+# 25 -> 89 A)
+IZ_B1_3C = {10.0: 50.0, 16.0: 68.0, 25.0: 89.0, 35.0: 110.0, 50.0: 134.0}
+TRIFASICA, FASES = casa.TRIFASICA, casa.FASES
 DISJ = [10, 16, 20, 25, 32, 40, 50, 63, 70, 80, 100]
 
 # ------------------------------------------------------------------ circuitos (do JSON)
@@ -63,41 +67,53 @@ def dimensionar(n, pot, v, smin):
 
 def calcular():
     linhas = []
-    fa = fb = 0.0
-    ia = ib = 0.0
+    pf = {f: 0.0 for f in "ABC"}      # potência por fase (W)
+    cf = {f: 0.0 for f in "ABC"}      # corrente por fase (A)
     for n, tipo, amb, pot, v, fase, smin in CIRCUITOS:
         ip, s, d, ic = dimensionar(n, pot, v, smin)
         ok = ip < d < ic
-        if fase == "AB":
-            pa = pb = pot / 2
-            ia += ip
-            ib += ip
-        elif fase == "A":
-            pa, pb = pot, 0
-            ia += ip
-        else:
-            pa, pb = 0, pot
-            ib += ip
-        fa += pa
-        fb += pb
+        # circuito de 220 V: metade da potência em cada uma das duas fases
+        p = {f: (pot / len(fase) if f in fase else 0) for f in "ABC"}
+        for f in fase:
+            pf[f] += p[f]
+            cf[f] += ip
         linhas.append(dict(n=n, tipo=tipo, amb=amb, pot=pot, v=v, fase=fase, ip=ip, s=s, d=d,
-                           ic=ic, ok=ok, pa=pa, pb=pb, polos="2P" if v == 220 else "1P",
-                           curva=CURVA[n]))
+                           ic=ic, ok=ok, pa=p["A"], pb=p["B"], pc=p["C"],
+                           polos="2P" if v == 220 else "1P", curva=CURVA[n]))
+    total = sum(pf.values())
     # disjuntor geral / alimentador: sem fator de demanda (carga instalada), circuito único no
     # eletroduto de entrada -> FCA 1,0; FCT 0,94
-    ipg = max(ia, ib)
+    if TRIFASICA:
+        # CLAUDE.md (Norma EDP ES): I = P / (raiz(3) x 220), 3 condutores carregados
+        ipg, tab = total / (math.sqrt(3) * 220), IZ_B1_3C
+    else:
+        ipg, tab = max(cf["A"], cf["B"]), IZ_B1
     geral = None
-    for s in sorted(IZ_B1):
-        icg = IZ_B1[s] * 1.0 * FCT
+    for s in sorted(tab):
+        icg = tab[s] * 1.0 * FCT
         for d in DISJ:
             if ipg < d < icg:
                 geral = dict(ip=ipg, s=s, d=d, ic=icg)
                 break
         if geral:
             break
-    terra = {25.0: 16.0}.get(geral["s"], geral["s"] if geral["s"] <= 16 else geral["s"] / 2)
-    geral["terra"] = terra
-    return linhas, dict(total=fa + fb, a=fa, b=fb, ia=ia, ib=ib), geral
+    if geral is None:
+        sys.exit(f"Alimentador: nenhuma combinação atende I_P ({ipg:.2f} A) < I_D < I_C")
+    # terra (NBR 5410 tab. 58): S <= 16 -> S; 16 < S <= 35 -> 16; S > 35 -> S/2
+    geral["terra"] = geral["s"] if geral["s"] <= 16 else 16.0 if geral["s"] <= 35 else geral["s"] / 2
+    return linhas, dict(total=total, a=pf["A"], b=pf["B"], c=pf["C"], ia=cf["A"], ib=cf["B"],
+                        ic=cf["C"]), geral
+
+
+# alimentador: "2F+N+T" ou "3F+N+T"; nº de condutores carregados + neutro
+ALIM = "3F+N+T" if TRIFASICA else "2F+N+T"
+N_COND = 4 if TRIFASICA else 3
+POLOS_GERAL = "3P" if TRIFASICA else "2P"
+
+
+def fases_txt(fase):
+    """'A', 'B', 'A+B', 'B+C', 'C+A'."""
+    return "+".join(fase)
 
 
 def bit(s):
@@ -204,7 +220,7 @@ def desenhar_quadro(d, linhas, tot, geral):
     d.line((xs[1], y_head), (xr, y_head), "ELAUX02")
     for i in range(1, nlin + 2):
         d.line((xs[1], y_head - i * HR), (xr, y_head - i * HR), "ELAUX00")
-    # fornecimento BIFÁSICO: só A e B são usadas; a coluna C fica sempre em branco
+    # fornecimento BIFÁSICO: só A e B são usadas e a coluna C fica em branco; TRIFÁSICO: A, B e C
     ia, ib = xs[11], xs[14]                    # colunas de fase A/B/C
     for x in xs[2:]:
         # as divisórias entre A, B e C começam abaixo do título "FASE WATTS"
@@ -239,13 +255,15 @@ def desenhar_quadro(d, linhas, tot, geral):
         row(y, [str(l["n"]), l["tipo"], str(l["pot"]), str(l["v"]), br(l["ip"]), fio(l),
                 bit(l["s"]), disj_txt(l), br(l["ic"]),
                 f"{br(l['ip'])} < {l['d']} < {br(l['ic'])}" + ("" if l["ok"] else " (NÃO)"),
-                br(l["pa"], 0) if l["pa"] else "-", br(l["pb"], 0) if l["pb"] else "-", None,
-                l["amb"]])
+                br(l["pa"], 0) if l["pa"] else "-", br(l["pb"], 0) if l["pb"] else "-",
+                (br(l["pc"], 0) if l["pc"] else "-") if TRIFASICA else None, l["amb"]])
     row(y_tot - 0.5 * HR, ["TOTAL", "-", str(int(tot["total"])), "220/127", None, None, None, None,
-                           None, None, br(tot["a"], 0), br(tot["b"], 0), None,
+                           None, None, br(tot["a"], 0), br(tot["b"], 0),
+                           br(tot["c"], 0) if TRIFASICA else None,
                            "Carga instalada (sem fator de demanda)"])
-    row(y_tot - 1.5 * HR, ["GERAL", "2F+N+T", str(int(tot["total"])), "220/127", br(geral["ip"]),
-                           f"3#{br(geral['s'], 0)}", br(geral["terra"], 0), f"{geral['d']} 2P",
+    row(y_tot - 1.5 * HR, ["GERAL", ALIM, str(int(tot["total"])), "220/127", br(geral["ip"]),
+                           f"{N_COND}#{br(geral['s'], 0)}", br(geral["terra"], 0),
+                           f"{geral['d']} {POLOS_GERAL}",
                            br(geral["ic"]),
                            f"{br(geral['ip'])} < {geral['d']} < {br(geral['ic'])}", None, None,
                            None, f"Disjuntor geral + DR {geral['d']}A-30mA"])
@@ -277,7 +295,7 @@ def desenhar_unifilar(d, linhas, geral, y_top):
     xa = xl + 40
     y1 = yt - 30
     d.line((xa, y1), (xa, y1 - 40), "ELTEX00")
-    d.text(f"3#{br(geral['s'], 0)}({br(geral['terra'], 0)})mm2 (2F+N+T) 220/127V",
+    d.text(f"{N_COND}#{br(geral['s'], 0)}({br(geral['terra'], 0)})mm2 ({ALIM}) 220/127V",
            (xa + 8, y1 - 10), 4.5, "ELTEX00", align="ml")
     d.text("DO MEDIDOR", (xa + 8, y1 - 2), 4.0, "ELTEX00", align="ml")
     # disjuntor geral + DR (caixa como o ELTRIDIS do AVA3)
@@ -285,14 +303,15 @@ def desenhar_unifilar(d, linhas, geral, y_top):
     d.pline([(xa - 28, yb), (xa + 28, yb), (xa + 28, yb - 19), (xa - 28, yb - 19)], "ELTRIDIS",
             closed=True)
     d.line((xa, yb), (xa, yb - 19), "ELTRIDIS")
-    d.text(f"DISJUNTOR RESIDUAL {geral['d']}A-30mA 2P / DISJUNTOR {geral['d']}A",
+    d.text(f"DISJUNTOR RESIDUAL {geral['d']}A-30mA {'4P' if TRIFASICA else '2P'} / "
+           f"DISJUNTOR {geral['d']}A" + (" 3P" if TRIFASICA else ""),
            (xa + 34, yb - 9.5), 4.5, "ELTEX00", align="ml")
     yb2 = yb - 19
     ybus = yb2 - 30
     d.line((xa, yb2), (xa, ybus), "ELTEX00")
     # barramento das fases
     d.pline([(xa - 10, ybus), (xr, ybus)], "ELAUX02", width=1.5)
-    d.text("BARRAMENTO FASES A / B", (xr, ybus + 6), 4.0, "ELTEX00", align="mr")
+    d.text("BARRAMENTO FASES " + " / ".join(FASES), (xr, ybus + 6), 4.0, "ELTEX00", align="mr")
     # barras de neutro e terra (como o ETRIBNT do AVA3)
     for k, (lab, lay) in enumerate((("N", "ETRIBNT"), ("T", "ETRIBNT"))):
         yy = ybus - 24 - k * 14
@@ -320,7 +339,7 @@ def desenhar_unifilar(d, linhas, geral, y_top):
             for dy in (-54, -58):
                 d.line((x - 3, y + dy - 2), (x + 3, y + dy + 2), "ELTEX00")
         d.text(f"#{bit(l['s'])}", (x + 4, y - 62), 3.6, "ELTEX00", align="ml")
-        d.text(f"{l['n']} - {l['pot']}W - FASE {'A+B' if l['fase'] == 'AB' else l['fase']}",
+        d.text(f"{l['n']} - {l['pot']}W - FASE {fases_txt(l['fase'])}",
                (x - 3, y - 76), 4.5, "ELTEX00", align="mr", rot=90)
         d.text(l["amb"], (x + 5, y - 76), 3.6, "ELTEX00", align="mr", rot=90)
     print(f"  unifilar: disjuntor geral {geral['d']}A + DR, {len(linhas)} circuitos + 2 reservas")
@@ -336,20 +355,32 @@ def gravar_csv(linhas, tot, geral):
             wr.writerow([l["n"], l["tipo"], l["amb"], l["pot"], l["v"], br(l["ip"]), bit(l["s"]),
                          bit(l["s"]), f"{l['d']} {l['polos']}", l["curva"],
                          br(FCA_CIRC.get(l["n"], FCA)), br(l["ic"]), "OK" if l["ok"] else "NÃO",
-                         br(l["pa"], 0), br(l["pb"], 0), ""])
+                         br(l["pa"], 0), br(l["pb"], 0),
+                         br(l["pc"], 0) if TRIFASICA else ""])
         wr.writerow(["TOTAL", "", "", int(tot["total"]), "", "", "", "", "", "", "", "", "",
-                     br(tot["a"], 0), br(tot["b"], 0), ""])
-        wr.writerow(["GERAL", "2F+N+T", "", int(tot["total"]), "220/127", br(geral["ip"]),
-                     br(geral["s"], 0), br(geral["terra"], 0), f"{geral['d']} 2P + DR 30mA", "", "1,00",
+                     br(tot["a"], 0), br(tot["b"], 0), br(tot["c"], 0) if TRIFASICA else ""])
+        wr.writerow(["GERAL", ALIM, "", int(tot["total"]), "220/127", br(geral["ip"]),
+                     br(geral["s"], 0), br(geral["terra"], 0),
+                     f"{geral['d']} {POLOS_GERAL} + DR 30mA", "", "1,00",
                      br(geral["ic"]), "OK", "", "", ""])
 
 
-RODAPE = (f"I_C = I_0 x FCA x FCT (CLAUDE.md)  |  FCA {br(FCA)} padrão, 0,60 banheiro (C9, C10)  |  "
-          f"FCT {br(FCT)}  |  Chuveiro 2#10 / 32A 2P  |  Alimentador: FCA 1,00 (circuito único)")
+def _rodape():
+    """Rodapé do quadro de cargas, tirado dos circuitos da casa (FCA diferente do padrão e
+    circuitos com fio/disjuntor fixados)."""
+    partes = [f"I_C = I_0 x FCA x FCT (CLAUDE.md)  |  FCA {br(FCA)} padrão"]
+    outros = sorted(set(FCA_CIRC.values()) - {FCA})
+    txt = ", ".join(f"{br(f)} banheiro ({', '.join(f'C{n}' for n in sorted(FCA_CIRC) if FCA_CIRC[n] == f)})"
+                    for f in outros)
+    partes[0] += f", {txt}" if txt else ""
+    partes.append(f"FCT {br(FCT)}")
+    if any("chuveiro" in c[2].lower() for c in CIRCUITOS if c[0] in FIXOS):
+        partes.append("Chuveiro 2#10 / 32A 2P")
+    partes.append("Alimentador: FCA 1,00 (circuito único)")
+    return "  |  ".join(partes)
 
 
-RODAPE = (f"I_C = I_0 x FCA x FCT (CLAUDE.md)  |  FCA {br(FCA)} padrão, 0,60 banheiro (C9, C10)  |  "
-          f"FCT {br(FCT)}  |  Chuveiro 2#10 / 32A 2P  |  Alimentador: FCA 1,00 (circuito único)")
+RODAPE = _rodape()
 
 
 def sobreposicao_real(doc):
@@ -370,16 +401,21 @@ def main():
         print(f"  C{l['n']:<2} {l['tipo']:<10} {l['pot']:>5} W {l['v']} V  I_P {l['ip']:6.2f} A  "
               f"{fio(l):<6} FCA {fca:.2f}  disj {l['d']:>2} A curva {l['curva']}  I_C {l['ic']:6.2f} A  -> "
               f"{'OK' if l['ok'] else 'FALHA'}  ({l['amb']})")
-    print(f"  Fases: A = {tot['a']:.0f} W ({tot['ia']:.2f} A)  B = {tot['b']:.0f} W ({tot['ib']:.2f} A)"
-          f"  total {tot['total']:.0f} W")
+    print("  Fases: " + "  ".join(f"{f} = {tot[f.lower()]:.0f} W ({tot['i' + f.lower()]:.2f} A)"
+                                   for f in FASES) + f"  total {tot['total']:.0f} W")
     print(f"  Geral: I_P {geral['ip']:.2f} A < {geral['d']} A < I_C {geral['ic']:.2f} A "
-          f"(3#{geral['s']:.0f} + T#{geral['terra']:.0f})")
+          f"({N_COND}#{geral['s']:.0f} + T#{geral['terra']:.0f})")
     if not all(l["ok"] for l in linhas):
         sys.exit("Algum circuito não atende I_P < I_D < I_C — revise antes de desenhar.")
-    if abs(tot["a"] + tot["b"] - sum(l["pot"] for l in linhas)) > 0.01:
-        sys.exit("Soma das fases A + B não fecha com o total da tabela.")
-    print(f"  Conferência: A + B = {tot['a']:.0f} + {tot['b']:.0f} = {tot['a'] + tot['b']:.0f} W "
-          f"= total da tabela (fase C em branco: fornecimento bifásico)")
+    soma = sum(tot[f.lower()] for f in FASES)
+    if abs(soma - sum(l["pot"] for l in linhas)) > 0.01:
+        sys.exit(f"Soma das fases {' + '.join(FASES)} não fecha com o total da tabela.")
+    if TRIFASICA:
+        print(f"  Conferência: A + B + C = {tot['a']:.0f} + {tot['b']:.0f} + {tot['c']:.0f} = "
+              f"{soma:.0f} W = total da tabela (fornecimento trifásico)")
+    else:
+        print(f"  Conferência: A + B = {tot['a']:.0f} + {tot['b']:.0f} = {soma:.0f} W "
+              f"= total da tabela (fase C em branco: fornecimento bifásico)")
     fora = [l["n"] for l in linhas if l["d"] != 10 and l["n"] not in FIXOS]
     if fora:
         sys.exit(f"Circuitos com disjuntor diferente de 10 A: {fora}")
@@ -394,8 +430,8 @@ def main():
     import verificar_tronco
     # se o grupo de risquinhos de um tronco não couber, aquela curvatura do tronco é
     # descartada e tudo é refeito do zero (é questão de planejamento — CLAUDE.md)
-    fiacao.NOTA_ALIMENTADOR = (f"ALIMENTADOR DO QD: 3#{geral['s']:g}({geral['terra']:g}) mm² "
-                               "(2F+N+T) - VEM DO MEDIDOR (POSIÇÃO A DEFINIR)")
+    fiacao.NOTA_ALIMENTADOR = (f"ALIMENTADOR DO QD: {N_COND}#{geral['s']:g}({geral['terra']:g}) mm² "
+                               f"({ALIM}) - VEM DO MEDIDOR (POSIÇÃO A DEFINIR)")
     banidos = {}
     for tentativa in range(1, 13):
         doc = criar_casa_teste.criar()                   # etapas 2 e 3 (prancha + planta)

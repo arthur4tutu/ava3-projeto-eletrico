@@ -199,6 +199,19 @@ def caixa_bloco(doc, e):
 
 def curva_real(sp, dist=0.01):
     """Pontos sobre a spline como o DXF a descreve (pontos de controle)."""
+    # monta a B-spline pelos PONTOS DE CONTROLE (o que o AutoCAD desenha). Não usar
+    # construction_tool(): conforme a versão do ezdxf ela usa os fit points e dá outra
+    # curva (no Windows do Arthur acusava cruzamento com porta que não existe)
+    from ezdxf.math import BSpline
+    cps = [(p[0], p[1], 0.0) for p in sp.control_points]
+    if len(cps) > sp.dxf.degree:
+        nos = list(sp.knots) or None
+        pesos = list(sp.weights) or None
+        try:
+            bs = BSpline(cps, order=sp.dxf.degree + 1, knots=nos, weights=pesos)
+            return [(v.x, v.y) for v in bs.flattening(dist)]
+        except Exception:
+            pass
     return [(v.x, v.y) for v in sp.construction_tool().flattening(dist)]
 
 

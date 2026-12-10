@@ -670,16 +670,31 @@ class Fiacao:
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
                      (9, 14, 20, 28, 38, 50, 65, 80)),
                     (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
-        for t, dist in ((t, dist) for ts, ds in passadas for t in ts for dist in ds):
+        # raminho como no AVA3: sai da ponta da base inclinado (~65° com a horizontal), seguindo
+        # para fora da base, até encostar no eletroduto. Só se não couber assim, usa a normal.
+        ang = math.radians(65)
+        ca, sa = math.cos(ang), math.sin(ang)
+
+        def opcoes(cp, nx, ny, dist):
+            for sy in (1, -1):
+                for sx in (1, -1):
+                    yield cp[0] + sx * ca * dist, cp[1] + sy * sa * dist, sx, True
+            for sg in (1, -1):
+                for lado in (1, -1):        # base para a direita ou esquerda do ponto
+                    yield cp[0] + sg * nx * dist, cp[1] + sg * ny * dist, lado, False
+
+        for inclinado, t, dist in ((i, t, dist) for i in (True, False) for ts, ds in passadas
+                                   for t in ts for dist in ds):
             cp = B(t)
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))
             L = math.dist(p_, q) or 1
             nx, ny = -(q[1] - p_[1]) / L, (q[0] - p_[0]) / L
             if True:
-                for sg in (1, -1):
-                    bx, by = cp[0] + sg * nx * dist, cp[1] + sg * ny * dist
-                    for lado in (1, -1):        # base para a direita ou esquerda do ponto
+                for bx, by, lado, inc in opcoes(cp, nx, ny, dist):
+                    if inc != inclinado:
+                        continue
+                    if True:
                         ox = bx if lado > 0 else bx - largura
                         ret = (ox + rel[0], by + rel[1], ox + rel[2], by + rel[3])
                         ponta = (bx, by)
@@ -698,6 +713,11 @@ class Fiacao:
                         # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
                         if any(seg_no_ret(cp, ponta, w) for w in self.paredes):
                             continue
+                        # o raminho inclinado não volta a cruzar o próprio eletroduto
+                        if inclinado and dono in self.segs_curva:
+                            m0 = (cp[0] + 0.15 * (bx - cp[0]), cp[1] + 0.15 * (by - cp[1]))
+                            if any(d_seg_seg(m0, ponta, p, q) < 1.0 for p, q in self.segs_curva[dono]):
+                                continue
                         self._desenhar_grupo(itens, largura, ox, by, lider)
                         self.obst.append(ret)
                         for r in rets:

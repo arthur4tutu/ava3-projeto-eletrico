@@ -161,7 +161,9 @@ def _face(lado, valor, a, b, horizontal):
     for c, p1, p2 in paredes:
         if abs(c - valor) < 1e-6 and min(p1, p2) < b - 1e-6 and max(p1, p2) > a + 1e-6:
             return valor + lado * MEIA_PAREDE_M
-    return valor   # lado aberto (sem parede): vai até o eixo
+    # lado aberto (sem parede, ex.: frente da garagem): a diagonal vai até a PONTA das
+    # paredes laterais, que no desenho passam meia parede além do eixo
+    return valor - lado * MEIA_PAREDE_M
 
 
 def _retangulo_principal(pol):

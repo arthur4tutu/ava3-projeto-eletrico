@@ -68,6 +68,11 @@ def sobrepoe(a, b, m=MARGEM):
     return not (a[2] + m <= b[0] or b[2] + m <= a[0] or a[3] + m <= b[1] or b[3] + m <= a[1])
 
 
+def dentro_ret(p, r):
+    """Ponto p dentro do retângulo r (x0, y0, x1, y1)?"""
+    return r[0] <= p[0] <= r[2] and r[1] <= p[1] <= r[3]
+
+
 def seg_no_ret(p, q, r):
     """Segmento p-q cruza o retângulo r? (Liang-Barsky)"""
     t0, t1 = 0.0, 1.0
@@ -711,7 +716,9 @@ class Fiacao:
                         if any(d_seg_seg(cp, ponta, p, q) < 1.0 for p, q in self.segs_portas):
                             continue
                         # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
-                        if any(seg_no_ret(cp, ponta, w) for w in self.paredes):
+                        # (só vale sair da parede onde o próprio trecho corre por dentro dela)
+                        if any(seg_no_ret(cp, ponta, w) for w in self.paredes
+                               if not all(dentro_ret(pt, w) for pt in (p_, cp, q))):
                             continue
                         # o raminho inclinado não volta a cruzar o próprio eletroduto
                         if inclinado and dono in self.segs_curva:

@@ -303,7 +303,9 @@ class Fiacao:
     # forma = (a, b): comprimento das tangentes de saída e de chegada / distância entre bocas
     FORMAS = [(0.35, 0.35), (0.25, 0.25), (0.45, 0.45), (0.5, 0.25), (0.25, 0.5),
               (0.18, 0.18), (0.6, 0.6), (0.65, 0.35), (0.35, 0.65), (0.12, 0.12),
-              (0.8, 0.8), (0.8, 0.4), (0.4, 0.8)]
+              (0.8, 0.8), (0.8, 0.4), (0.4, 0.8),
+              # só testadas quando nenhuma das anteriores ficou sem conflito
+              (1.0, 1.0), (1.0, 0.5), (0.5, 1.0), (1.2, 0.6), (0.6, 1.2), (0.08, 0.08)]
 
     def curva(self, e0, e3, forma, n=40):
         """Eletroduto de uma boca até outra (Bézier cúbica): SAI reto da boca de origem, na
@@ -380,7 +382,11 @@ class Fiacao:
                 # luminária (o retorno já chega nela)
                 tom = [pt for pt in caixas[hub] if pt["tipo"] == "T" or
                        (pt["tipo"] == "S" and pt["letra"] == sec["letra"])]
-                mv = min(tom, key=lambda pt: math.dist(pt["p"], sec["p"]))
+                # sai da bola central o ponto que MAIS se aproxima indo para a outra luminária
+                # (longe da central e perto da outra): num cômodo comprido (corredor em L) o
+                # interruptor da outra ponta vai para a luminária de lá
+                hp = luz_b[hub]["ins"]
+                mv = max(tom, key=lambda pt: math.dist(pt["p"], hp) - math.dist(pt["p"], sec["p"]))
                 caixas[hub].remove(mv)
                 caixas.setdefault((sec["p"], "sec"), []).append(mv)
                 sec.setdefault("filhos", []).append(mv)
@@ -418,6 +424,7 @@ class Fiacao:
             for lado in ("b0", "b2"):
                 uso.setdefault(id(l[lado]), (l[lado], []))[1].append((i, lado))
         opcoes = {}       # id(caixa) -> [ [(lig, lado, porta), ...] , ... ] da melhor para a pior
+        sem_boca = set()  # ligações que não couberam nas bocas de uma caixa
         for bid, (b, itens) in uso.items():
             ps = self._portas(b)
             if len(ps) == 1:
@@ -428,6 +435,10 @@ class Fiacao:
                 avisos.append(f"{b['nome']} em {comodo_de(self._centro(b))}: {len(itens)} "
                               f"eletrodutos para {len(ps)} bocas")
                 self.falhas += 1
+                # os que sobram não são desenhados (a conferência já falhou); sem isso o
+                # planejamento parava com erro em vez de mostrar o rascunho
+                for i, lado in itens[len(ps):]:
+                    sem_boca.add(i)
                 itens = itens[:len(ps)]
             c = self._centro(b)
             alvos = {(i, lado): self._centro(ligs[i]["b2" if lado == "b0" else "b0"])
@@ -444,6 +455,14 @@ class Fiacao:
                     cands.append((custo, dist))
             cands.sort(key=lambda x: x[0])
             opcoes[bid] = [d for _, d in cands[:10]]
+
+        if sem_boca:
+            ligs_ok = [l for i, l in enumerate(ligs) if i not in sem_boca]
+            troncos[:] = [l for l in troncos if l in ligs_ok]
+            ramais[:] = [l for l in ramais if l in ligs_ok]
+            for bid in list(opcoes):
+                opcoes[bid] = [[(it, k) for it, k in d if it[0] not in sem_boca]
+                               for d in opcoes[bid]]
 
         def aplicar(idx):
             for bid, lst in opcoes.items():
@@ -644,13 +663,18 @@ class Fiacao:
 
     def grupo(self, B, clusters, dentro_de=None, dono=None):
         itens, largura, rel, rets = self._layout(clusters)
-        for t in (0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88):
+        # 1ª passada: os lugares de sempre; 2ª (só se a 1ª não achou): mais pontos ao longo da
+        # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
+        passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
+                     (9, 14, 20, 28, 38, 50, 65, 80)),
+                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80, 95, 110, 125))]
+        for t, dist in ((t, dist) for ts, ds in passadas for t in ts for dist in ds):
             cp = B(t)
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))
             L = math.dist(p_, q) or 1
             nx, ny = -(q[1] - p_[1]) / L, (q[0] - p_[0]) / L
-            for dist in (9, 14, 20, 28, 38, 50, 65, 80):
+            if True:
                 for sg in (1, -1):
                     bx, by = cp[0] + sg * nx * dist, cp[1] + sg * ny * dist
                     for lado in (1, -1):        # base para a direita ou esquerda do ponto

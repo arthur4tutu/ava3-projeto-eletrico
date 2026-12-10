@@ -19,14 +19,34 @@ PASTA = os.path.dirname(os.path.abspath(__file__))
 SAIDA = os.path.join(PASTA, "saida")
 OUT = os.path.join(SAIDA, f"{casa.SLUG}.dxf")
 
-# origem da planta (canto inferior esquerdo da casa, eixo das paredes), em cm
-BASE = (330.0, 470.0)
 PAREDE = 15.0  # espessura das paredes em cm (igual ao AVA3)
 
 # ---------------------------------------------------------------- casa (lida do JSON)
 # cômodos, paredes e portas vêm do arquivo da casa (casa.py; padrão: casas/casa_teste.json)
 COMODOS, PAREDES_H, PAREDES_V, PORTAS = casa.COMODOS, casa.PAREDES_H, casa.PAREDES_V, casa.PORTAS
 LARGURA, ALTURA = casa.LARGURA, casa.ALTURA
+
+# origem da planta (canto inferior esquerdo da casa, eixo das paredes), em cm.
+# Posição padrão (330, 470). Casa maior que o espaço livre à esquerda do quadro de cargas:
+# a planta anda para a esquerda e/ou para baixo só o necessário. Limites da área da planta:
+#   x: borda da moldura + 30 cm  ...  quadro de cargas (x 1349) - cota da direita (85 cm)
+#   y: títulos e nota do alimentador embaixo (até 215 cm abaixo da casa)  ...  moldura - 25 cm
+BASE_PADRAO = (330.0, 470.0)
+_X_MIN, _X_MAX = 20.0 + 30.0 + PAREDE / 2, 1349.0 - 85.0
+_Y_MIN, _Y_MAX = 20.0 + 215.0, 1765.0 - 25.0 - PAREDE / 2
+
+
+def _base():
+    w, h = LARGURA * 100.0, ALTURA * 100.0
+    x = min(BASE_PADRAO[0], _X_MAX - w)
+    y = min(BASE_PADRAO[1], _Y_MAX - h)
+    if x < _X_MIN or y < _Y_MIN:
+        raise SystemExit(f"A planta ({LARGURA:g} x {ALTURA:g} m) não cabe na prancha: o máximo é "
+                         f"{(_X_MAX - _X_MIN) / 100:.2f} x {(_Y_MAX - _Y_MIN) / 100:.2f} m.")
+    return (x, y)
+
+
+BASE = _base()
 
 
 def cm(x, y):

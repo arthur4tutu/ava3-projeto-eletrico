@@ -1,0 +1,23 @@
+﻿Circuito;Tipo;Ambiente;Potência (W);Tensão (V);I_P (A);Condutor (mm²);Terra (mm²);Disjuntor (A);Curva;FCA;I_C (A);I_P<I_D<I_C;Fase A (W);Fase B (W);Fase C (W)
+1;Iluminação;Garagens 1 e 2, Varanda e Sala;1060;127;8,35;1,5;1,5;10 1P;B;0,70;11,51;OK;0;1060;0
+2;Iluminação;Cozinha, Área de Serviço, Quintal e Corredor;580;127;4,57;1,5;1,5;10 1P;B;0,70;11,51;OK;0;580;0
+3;Iluminação;Quartos 2 e 3, Suíte e Banheiros;960;127;7,56;1,5;1,5;10 1P;B;0,70;11,51;OK;0;0;960
+4;TUG's;Sala, Varanda e Garagens 1 e 2;800;127;6,30;2,5;2,5;10 1P;B;0,70;15,79;OK;800;0;0
+5;TUG's;Quartos 2 e 3 e Suíte;1000;127;7,87;2,5;2,5;10 1P;B;0,70;15,79;OK;1000;0;0
+6;TUG's;Corredor e Quintal;200;127;1,57;2,5;2,5;10 1P;B;0,70;15,79;OK;0;200;0
+7;TUG's;Cozinha (bancada);1200;127;9,45;2,5;2,5;10 1P;C;0,70;15,79;OK;0;0;1200
+8;TUG's;Cozinha;900;127;7,09;2,5;2,5;10 1P;C;0,70;15,79;OK;900;0;0
+9;TUG's;Área de Serviço;1200;127;9,45;2,5;2,5;10 1P;C;0,70;15,79;OK;0;0;1200
+10;TUG's;Área de Serviço;700;127;5,51;2,5;2,5;10 1P;C;0,70;15,79;OK;0;700;0
+11;TUG's;Banheiros 1 e 2;1200;127;9,45;2,5;2,5;10 1P;C;0,60;13,54;OK;0;0;1200
+12;TUG's;Banheiro da Suíte;600;127;4,72;2,5;2,5;10 1P;C;0,60;13,54;OK;600;0;0
+13;TUE;Máquina de Lavar - Área de Serviço;600;127;4,72;2,5;2,5;10 1P;C;0,70;15,79;OK;0;600;0
+14;TUE;Chuveiro Elétrico - Banheiro 1;5400;220;24,55;10;10;32 2P;C;0,60;32,15;OK;2700;2700;0
+15;TUE;Chuveiro Elétrico - Banheiro 2;5400;220;24,55;10;10;32 2P;C;0,60;32,15;OK;0;2700;2700
+16;TUE;Chuveiro Elétrico - Banheiro da Suíte;5400;220;24,55;10;10;32 2P;C;0,60;32,15;OK;2700;0;2700
+17;TUE;Ar-Condicionado 18000 BTU - Sala;2570;220;11,68;4,0;4,0;16 2P;C;0,70;21,06;OK;1285;1285;0
+18;TUE;Ar-Condicionado 12000 BTU - Suíte;1690;220;7,68;2,5;2,5;10 2P;C;0,70;15,79;OK;0;845;845
+19;TUE;Ar-Condicionado 12000 BTU - Quarto 2;1690;220;7,68;2,5;2,5;10 2P;C;0,70;15,79;OK;845;0;845
+20;TUE;Ar-Condicionado 12000 BTU - Quarto 3;1690;220;7,68;2,5;2,5;10 2P;C;0,70;15,79;OK;845;845;0
+TOTAL;;;34840;;;;;;;;;;11675;11515;11650
+GERAL;3F+N+T;;34840;220/127;91,43;35;16;100 3P + DR 30mA;;1,00;103,40;OK;;;

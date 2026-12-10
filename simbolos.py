@@ -13,13 +13,42 @@ Regras que a geometria respeita (CLAUDE.md):
   do cômodo;
 - QD: retângulo encostado na parede.
 """
+import os
+
+import ezdxf
+
 import casa
 from casa_layout import Draw, br
 
 LUMINARIA_R = 0.25          # raio do círculo da luminária (unidade do bloco)
 
 
+# blocos ORIGINAIS do AVA3 (CLAUDE.md: "usar os blocos ADCE ORIGINAIS"); se o arquivo de
+# referência não estiver na pasta, usa a geometria simplificada de criar_blocos_simples
+REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
+                        "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
+BLOCOS_AVA3 = ["ADCE_LINCT", "ADCE_INTS1", "ADCE_TB_2P", "ADCE_TM_2P", "ADCE_TA_2PT", "Adce_QDG-E"]
+
+
 def criar_blocos(doc):
+    if not os.path.isfile(REF_AVA3):
+        print("  ! referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf não encontrado: blocos simplificados")
+        return criar_blocos_simples(doc)
+    from ezdxf.addons import Importer
+    ref = ezdxf.readfile(REF_AVA3)
+    imp = Importer(ref, doc)
+    imp.import_blocks(BLOCOS_AVA3)
+    imp.finalize()
+    # interruptor PARALELO (three-way) = o mesmo círculo do ADCE_INTS1, PREENCHIDO (CLAUDE.md)
+    (cx, cy), r = next(((e.dxf.center[0], e.dxf.center[1]), e.dxf.radius)
+                       for e in doc.blocks["ADCE_INTS1"] if e.dxftype() == "CIRCLE")
+    b = doc.blocks.new("ADCE_INTP1")
+    b.add_circle((cx, cy), r)
+    h = b.add_hatch(color=256)
+    h.paths.add_edge_path().add_arc((cx, cy), r, 0, 360)
+
+
+def criar_blocos_simples(doc):
     b = doc.blocks.new("ADCE_LINCT")
     b.add_circle((0, 0), LUMINARIA_R)
     b.add_line((-LUMINARIA_R, 0), (LUMINARIA_R, 0))

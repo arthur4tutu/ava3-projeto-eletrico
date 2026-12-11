@@ -223,8 +223,10 @@ def montar(caminho, janela=None, layer_paredes=None):
             cand.append((alem + colado, seg, q))
         cand.sort(key=lambda t: t[0])
         _, seg, q = cand[0]
+        qa = cand[1][2]                       # ponta da folha ABERTA (lado do giro)
         fechos.append(seg)
-        portas.append({"dobradica": (c.x, c.y), "ponta": (q.x, q.y), "largura": r})
+        portas.append({"dobradica": (c.x, c.y), "ponta": (q.x, q.y), "largura": r,
+                       "aberta": (qa.x, qa.y)})
 
     # 2) janelas: as linhas da esquadria fecham o vão na parede
     linhas_janela = [LineString(s) for s in janelas if s[0] != s[1]]

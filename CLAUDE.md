@@ -501,6 +501,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - Circulação com 2+ entradas: three-way (ADCE_INTP1) — um na entrada que vem da
     sala/jantar e outro na entrada mais longe dela.
   - Garagem aberta: na parede lateral, junto da ponta do lado aberto, do lado da casa.
+  - Correção do Arthur (10/12/2026): "interruptor entrando na parede e dentro de uma
+    porta". Agora o interruptor é ENCOSTADO na face real da parede (raio de 4 cm para
+    trás até achar a linha da parede no DXF): o círculo fica todo fora da parede, toca
+    a face e não encosta em nenhuma outra linha. A face tem de ser parede comprida
+    (≥ 25 cm; nunca a cabeça da parede dentro do vão) e o círculo inteiro em cima dela.
+    Proibido no giro da folha (setor entre a folha fechada e a aberta) e em cima de
+    tomada (tomadas ficam a ≥ 25 cm dos interruptores). Se a parede depois do batente
+    vira, usa a parede mais perto do trinco fora do giro. Conferido por programa:
+    nenhum interruptor tocando parede ou porta (AVA3 11/11, casa média 14/14).
   - Ainda falta: three-way porta + cabeceira nos quartos (precisa saber onde fica a cama).
 - DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a

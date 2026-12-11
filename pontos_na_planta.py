@@ -234,7 +234,7 @@ def entradas_do_comodo(g, nome, comodos, portas, divisas, m):
     return out
 
 
-def lugar_interruptor(g, vao, Q, tinta, m, direcao=None):
+def lugar_interruptor(g, vao, Q, tinta, m, direcao=None, assentar=None, raio_max=0.60, livre=False):
     """Onde a mão vai ao entrar: na parede do cômodo, do lado do TRINCO (a folha aberta
     não cobre o interruptor), passando o batente, a 15 cm do vão — na mesma parede da
     porta, nunca dentro do vão da parede. Devolve ponto e normal para dentro do cômodo."""
@@ -249,39 +249,130 @@ def lugar_interruptor(g, vao, Q, tinta, m, direcao=None):
     if direcao is not None:
         ux, uy = direcao
     borda = g.exterior
-    melhor = None
+    cands = []
     n = max(2, int(borda.length / (0.01 * m)))
     for k in range(n):
         s = k * borda.length / n
         q = borda.interpolate(s)
         dq = math.hypot(q.x - Q[0], q.y - Q[1])
-        if dq > 0.60 * m:
+        if dq > raio_max * m:
             continue
         ao_longo = (q.x - Q[0]) * ux + (q.y - Q[1]) * uy
-        if ao_longo <= 0.05 * m:
+        if ao_longo <= 0.05 * m and not livre:
             continue                           # do lado da dobradiça / em cima do vão
         if q.distance(tinta) > 0.04 * m:
             continue                           # não é parede (vão, janela, divisa)
         (_, _), (nx, ny) = ponto_e_direcao(g, s, m)
         torto = abs(nx * ux + ny * uy)
-        if torto > 0.3:
+        if torto > 0.3 and not livre:
             continue                           # batente (dentro do vão da parede)
+        if livre and dq < 0.08 * m:
+            continue
         nota = (abs(ao_longo - INT_DO_BATENTE_M * m) + abs((q.x - Q[0]) * nx + (q.y - Q[1]) * ny)
                 + torto * 1.0 * m)             # prefere a parede bem reta, não o recorte
-        if melhor is None or nota < melhor[0]:
-            melhor = (nota, s)
-    if melhor is None:
-        return None
-    return ponto_e_direcao(g, melhor[1], m)
+        cands.append((nota, s))
+    for nota, s in sorted(cands):
+        p, nrm = ponto_e_direcao(g, s, m)
+        if assentar is None:
+            return p, nrm
+        r = assentar(p, nrm)
+        if r is not None:
+            return r
+    return None
 
 
-def trechos_livres(g, tinta, portas, m):
+def _segmentos_retos(paredes, tol=0.5):
+    """Junta pedaços de linha de parede que continuam na mesma reta (o arquiteto às
+    vezes quebra a parede em vários LINE) para medir o comprimento real da face."""
+    segs = [((a[0], a[1]), (b[0], b[1])) for a, b in paredes if a != b]
+    feitos = True
+    while feitos:
+        feitos = False
+        for i in range(len(segs)):
+            for j in range(i + 1, len(segs)):
+                (a, b), (c, d) = segs[i], segs[j]
+                L1 = LineString([a, b]); L2 = LineString([c, d])
+                if L1.distance(L2) > tol:
+                    continue
+                v1 = (b[0] - a[0], b[1] - a[1]); v2 = (d[0] - c[0], d[1] - c[1])
+                cr = abs(v1[0] * v2[1] - v1[1] * v2[0]) / (L1.length * L2.length)
+                if cr > 0.01 or LineString([a, b]).distance(Point(c)) > tol \
+                        and LineString([a, b]).distance(Point(d)) > tol:
+                    continue
+                if Point(c).distance(LineString([a, b]).interpolate(LineString([a, b]).project(Point(c)))) > tol:
+                    continue
+                pts = [a, b, c, d]
+                ux, uy = v1[0] / L1.length, v1[1] / L1.length
+                pts.sort(key=lambda q: q[0] * ux + q[1] * uy)
+                segs[i] = (pts[0], pts[-1]); segs.pop(j); feitos = True
+                break
+            if feitos:
+                break
+    return [LineString(sg) for sg in segs]
+
+
+def no_giro(pt, c, folga, m):
+    """c cai no giro da folha? (setor entre a folha fechada e a aberta, raio = largura)."""
+    (hx, hy) = pt["dobradica"]
+    d = math.hypot(c.x - hx, c.y - hy)
+    if d >= pt["largura"] * m + folga:
+        return False
+    if d < folga:
+        return True
+    a0 = math.atan2(pt["ponta"][1] - hy, pt["ponta"][0] - hx)
+    a1 = math.atan2(pt.get("aberta", pt["ponta"])[1] - hy, pt.get("aberta", pt["ponta"])[0] - hx)
+    ac = math.atan2(c.y - hy, c.x - hx)
+    abre = (a1 - a0 + math.pi) % (2 * math.pi) - math.pi
+    rel = (ac - a0 + math.pi) % (2 * math.pi) - math.pi
+    marg = math.asin(min(1.0, folga / d))
+    if abre >= 0:
+        return -marg <= rel <= abre + marg
+    return abre - marg <= rel <= marg
+
+
+def assentador(linhas, portas, g, raio, m, segs=()):
+    """Encosta o interruptor na FACE da parede (o círculo fica todo fora da parede e
+    toca a face) e recusa o lugar se o círculo tocar outra parede ou cair no giro da
+    porta. Devolve (ponto de inserção, normal) ou None."""
+    def f(p, nrm):
+        nx, ny = nrm
+        o = (p[0] + nx * 0.04 * m, p[1] + ny * 0.04 * m)
+        raio_r = LineString([o, (o[0] - nx * 0.25 * m, o[1] - ny * 0.25 * m)])
+        hit = raio_r.intersection(linhas)
+        if hit.is_empty:
+            return None
+        pts = [hit] if hit.geom_type == "Point" else [gg for gg in getattr(hit, "geoms", []) if gg.geom_type == "Point"]
+        if not pts:
+            return None
+        face = min(pts, key=lambda q: q.distance(Point(o)))
+        # a face tem de ser parede de verdade: comprida (não a ponta/cabeça da parede,
+        # que fica dentro do vão) e o interruptor inteiro em cima dela
+        seg = min(segs, key=lambda sg: sg.distance(face)) if segs else None
+        if seg is not None:
+            if seg.length < 0.25 * m:
+                return None
+            t = seg.project(face)
+            if t < raio + 0.02 * m or t > seg.length - raio - 0.02 * m:
+                return None
+        c = Point(face.x + nx * raio, face.y + ny * raio)
+        if not g.buffer(0.03 * m).contains(c):
+            return None
+        if c.buffer(raio * 0.98).intersects(linhas):
+            return None                                   # entra na parede
+        for pt in portas:
+            if no_giro(pt, c, raio + 0.02 * m, m):
+                return None                               # no giro da folha da porta
+        return (face.x, face.y), (nx, ny)
+    return f
+
+
+def trechos_livres(g, tinta, portas, m, evitar=()):
     """Pedaços da borda do cômodo onde cabe tomada: encostados em parede, longe dos
     cantos e das portas."""
     borda = g.exterior
     passo = 0.05 * m
     n = max(2, int(borda.length / passo))
-    proibido = []
+    proibido = [Point(e).buffer(0.25 * m) for e in evitar]   # interruptores já postos
     for p in portas:
         (hx, hy), (qx, qy) = p["dobradica"], p["ponta"]
         r = p["largura"] * m
@@ -349,6 +440,8 @@ def main():
     resultado, extra = ip.montar(a.dxf, a.janela, a.layer_paredes)
     doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
     tinta = extra[10]
+    segs_parede = _segmentos_retos(paredes)
+    linhas_parede = unary_union([LineString(pp) for pp in paredes if pp[0] != pp[1]])
     tinta_janelas = unary_union([LineString(j) for j in janelas if j[0] != j[1]] or [Point(0, 0)])
     esc = m / 100.0      # desenho em cm -> 1; em m -> 0,01; em mm -> 10
 
@@ -378,6 +471,8 @@ def main():
     print(f"{'CÔMODO':<22} LUZ      TOMADAS")
     n_luz = n_tom = 0
     figura = []
+    raio_int = max(e.dxf.radius for e in doc.blocks["ADCE_INTS1"]
+                   if e.dxftype() == "CIRCLE") * ESC_TOMADA_CM * esc
     for c in comodos:
         g = c.get("geo_final")
         if g is None:
@@ -436,6 +531,9 @@ def main():
                 pares = [(a, b) for i, a in enumerate(ents) for b in ents[i + 1:]]
                 a_, b_ = max(pares, key=lambda ab: Point(ab[0][1]).distance(Point(ab[1][1])))
             escolha, bloco = [a_, b_], "ADCE_INTP1"
+            # se não couber na entrada mais longe, tenta a seguinte (mais longe primeiro)
+            reserva = sorted((e for e in ents if e is not a_ and e is not b_),
+                             key=lambda e: -Point(e[1]).distance(Point(a_[1])))
         elif ents:
             # quem chega em casa entra pela porta da rua: o interruptor da sala fica nela
             rua = [e for e in ents if e[3] == "porta" and any(k in nome_s for k in ("SALA", "ESTAR"))
@@ -472,7 +570,11 @@ def main():
                     ponta_q = min((pts[0], pts[-1]), key=lambda q: q.distance(casa_c))
                     escolha = [(aberto, (ponta_q.x, ponta_q.y), None, "aberto")]
         n_int = 0
-        for vao, Q, viz, tipo in escolha:
+        if bloco != "ADCE_INTP1":
+            reserva = []
+        fila = list(escolha)
+        while fila:
+            vao, Q, viz, tipo = fila.pop(0)
             direcao = None
             if tipo == "aberto":
                 # lado aberto: sobe pela parede lateral, para dentro do cômodo
@@ -483,8 +585,28 @@ def main():
                 if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
                     nx_, ny_ = -nx_, -ny_
                 direcao = (nx_, ny_)
-            lugar = lugar_interruptor(g, vao, Q, tinta, m, direcao)
+            ass = assentador(linhas_parede, portas, g, raio_int, m, segs_parede)
+            lugar = lugar_interruptor(g, vao, Q, tinta, m, direcao, ass,
+                                      raio_max=1.20 if direcao else 0.60)
+            if lugar is None and direcao is None:
+                # a parede depois do batente vira (não continua na linha do vão): usa a
+                # parede mais perto do trinco, fora do giro da porta
+                lugar = lugar_interruptor(g, vao, Q, tinta, m, None, ass, livre=True)
+            if lugar is None and direcao is None:
+                lugar = lugar_interruptor(g, vao, Q, tinta, m, None, ass, raio_max=1.20)
+            if lugar is None and direcao is None:
+                # vão sem parede alinhada (passagem larga): vai para a parede lateral,
+                # logo depois do vão, entrando no cômodo
+                cg = g.centroid
+                (ax_, ay_), (bx_, by_) = vao.coords[0], vao.coords[-1]
+                Lv = math.hypot(bx_ - ax_, by_ - ay_) or 1
+                nx_, ny_ = -(by_ - ay_) / Lv, (bx_ - ax_) / Lv
+                if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
+                    nx_, ny_ = -nx_, -ny_
+                lugar = lugar_interruptor(g, vao, Q, tinta, m, (nx_, ny_), ass, raio_max=1.20)
             if lugar is None:
+                if bloco == "ADCE_INTP1" and reserva:
+                    fila.append(reserva.pop(0))
                 continue
             (px, py), (nx, ny) = lugar
             ms.add_blockref(bloco, (px, py), dxfattribs={
@@ -497,7 +619,7 @@ def main():
             print(f"  ! {c['nome_final']}: sem porta nem passagem achada — interruptor a definir")
 
         # tomadas
-        trechos = trechos_livres(g, tinta, portas, m)
+        trechos = trechos_livres(g, tinta, portas, m, [(f[1], f[2]) for f in figura if f[0] == "S"])
         if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
             # banheiro: 1 TUG no meio da maior parede livre (junto ao lavatório: conferir)
             maior = max(trechos, key=lambda t: t[1] - t[0]) if trechos else None

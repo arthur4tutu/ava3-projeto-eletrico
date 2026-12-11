@@ -47,6 +47,7 @@ COMODOS_CONHECIDOS = (
 )
 
 ABERTURA_SEM_PORTA_MAX = 3.50   # m: vão sem porta até isso pode virar divisa (só entre nomes diferentes)
+ABERTURA_PONTA_PONTA_MAX = 1.20  # m: vão entre duas pontas de parede (porta sem arco)
 AREA_MIN_COMODO = 1.0           # m²: espaço menor que isso não é cômodo
 ESPESSURA_MAX_PAREDE = 0.40     # m
 
@@ -426,6 +427,21 @@ def _passagens(linhas, tinta, m):
             ext = 0.20 * m
             cortes.append(LineString([(mx - nx * ext, my - ny * ext),
                                       (mx + nx * (d + folga + ext), my + ny * (d + folga + ext))]))
+    # ponta a ponta: duas pontas de parede próximas (ex.: porta de correr sem arco, vão em
+    # diagonal) — liga o meio de uma tampa ao meio da outra
+    meios = [(a, a.interpolate(0.5, normalized=True)) for a in tampas]
+    for i, (a, ma) in enumerate(meios):
+        for b, mb in meios[i + 1:]:
+            d = ma.distance(mb)
+            if not 0.5 * m <= d <= ABERTURA_PONTA_PONTA_MAX * m:
+                continue
+            lig = LineString([ma, mb])
+            meio = LineString([lig.interpolate(0.08 * m), lig.interpolate(d - 0.08 * m)])
+            if meio.intersects(tinta):
+                continue
+            cortes.append(lig)
+    # os cortes mais curtos primeiro: é o vão de verdade
+    cortes.sort(key=lambda l: l.length)
     return cortes
 
 

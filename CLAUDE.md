@@ -459,6 +459,9 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   "SUÍTE") vira um nome só. Divisa sem porta segue a LINHA DA PAREDE (da ponta da
   parede até a parede da frente, até 3,50 m) e só é usada quando separa dois nomes
   (correção do Arthur: sala/jantar e jantar/cozinha estavam invadindo um ao outro).
+  Também liga ponta a ponta de parede (até 1,20 m), como na porta do banho do
+  AVA3 que não tem arco; o corte mais curto vale primeiro (correção do Arthur:
+  a circulação tinha engolido o banheiro).
   Só se não houver parede para seguir, corta reto no meio entre os nomes
   ("dividido sem parede" — conferir com o Arthur).
 - Miolo de parede desenhada só com o contorno não conta como cômodo; perímetro

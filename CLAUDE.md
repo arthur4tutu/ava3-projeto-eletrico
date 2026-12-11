@@ -492,7 +492,21 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   a 30 cm dos cantos e fora do giro das portas; banheiro: 1 TUG de 600 W no meio
   da maior parede livre (conferir se fica junto ao lavatório). Escala dos blocos
   ajustada pela unidade do desenho (cm: 71,144 e 81).
-- Próxima etapa (3): interruptores ao lado das portas, circuitos e eletrodutos.
+- Etapa 3 (início, 10/12/2026) — INTERRUPTORES "como na vida real" (pedido do Arthur:
+  "onde você botaria a mão pra ligar a lâmpada ao entrar?"):
+  - Fica DENTRO do cômodo, na mesma parede da porta, do lado do TRINCO (a folha aberta
+    não cobre), a 15 cm do batente. Nunca dentro do vão da parede nem atrás da porta.
+  - Sala: na porta da rua (ou da varanda). Cozinha/jantar: na passagem de quem vem
+    da sala. Quarto/banheiro: na PORTA do cômodo (não numa passagem/hall antes dela).
+  - Circulação com 2+ entradas: three-way (ADCE_INTP1) — um na entrada que vem da
+    sala/jantar e outro na entrada mais longe dela.
+  - Garagem aberta: na parede lateral, junto da ponta do lado aberto, do lado da casa.
+  - Ainda falta: three-way porta + cabeceira nos quartos (precisa saber onde fica a cama).
+- DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
+  300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
+  largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites
+  escolhidos pelo Claude — o Arthur confirma.)
+- Próxima etapa: circuitos e eletrodutos.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

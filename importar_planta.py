@@ -167,6 +167,7 @@ def ler(caminho, janela=None, layer_paredes=None):
 
 
 def montar(caminho, janela=None, layer_paredes=None):
+    USADOS.clear()
     doc, paredes, janelas, arcos, textos, batentes, vasos, outras = ler(caminho, janela, layer_paredes)
     if not paredes:
         sys.exit("Nenhuma parede encontrada. Use --layer-paredes com o nome da layer das paredes.")
@@ -212,11 +213,14 @@ def montar(caminho, janela=None, layer_paredes=None):
             seg = LineString([(c.x, c.y), (q.x, q.y)])
             # o vão: a ponta encosta no batente e o meio do raio está livre (não corre
             # colado na parede, como a folha aberta encostada)
-            ponta = Point(q.x, q.y).distance(tinta_paredes) / m
+            # o vão fechado termina no OUTRO batente: passando 6 cm da ponta já é parede.
+            # A folha aberta termina no ar (ou encostada de lado numa parede).
+            ux, uy = (q.x - c.x) / seg.length, (q.y - c.y) / seg.length
+            alem = Point(q.x + ux * 0.06 * m, q.y + uy * 0.06 * m).distance(tinta_paredes) / m
             meio = LineString([seg.interpolate(0.2, normalized=True),
                                seg.interpolate(0.8, normalized=True)])
             colado = meio.intersection(perto).length / meio.length
-            cand.append((ponta + colado, seg, q))
+            cand.append((alem + colado, seg, q))
         cand.sort(key=lambda t: t[0])
         _, seg, q = cand[0]
         fechos.append(seg)

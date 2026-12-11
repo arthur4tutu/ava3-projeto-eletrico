@@ -21,12 +21,13 @@ import os
 
 import ezdxf
 from shapely.geometry import LineString, Point
+from shapely.ops import unary_union
 
 import importar_planta as ip
 
 REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
                         "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
-BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P"]
+BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1"]
 ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
 ESC_TOMADA_CM = 81
 H_TEXTO_LUZ_CM = 5.4
@@ -36,6 +37,13 @@ LAYER_TEXTO = "TEXTO ELETRICO"
 LAYER_DIAGONAIS = "CONFERENCIA DIAGONAIS"   # não imprime
 FOLGA_CANTO_CM = 30          # tomada longe do canto
 FOLGA_PORTA_CM = 15          # além da abertura da porta
+MAX_W_LAMPADA = 300          # acima disso o cômodo ganha 2 luminárias
+COMPRIDO_M = 7.5             # cômodo com lado maior ≥ 7,5 m e 2,5x mais comprido que largo: 2 luzes
+COMPRIDO_RAZAO = 2.5
+EXTERNOS = ("VARANDA", "GARAGEM", "QUINTAL", "AREA VERDE", "SEM COBERTURA", "JARDIM", "SACADA")
+INT_DO_BATENTE_M = 0.15      # interruptor a 15 cm do batente, do lado do trinco
+CIRCULACAO = ("CIRC", "CORREDOR", "HALL", "PASSAGEM")
+SOCIAL = ("SALA", "JANTAR", "ESTAR", "CIRC", "CORREDOR", "HALL", "COZINHA", "COPA")
 
 
 def faces_principais(g, m=100.0):
@@ -173,6 +181,100 @@ def centro_luz(g, m=100.0):
     return (x0 + x1) / 2, (y0 + y1) / 2
 
 
+def entradas_do_comodo(g, nome, comodos, portas, divisas, m):
+    """Por onde se entra no cômodo: portas (lado do trinco = ponta da folha fechada) e
+    passagens sem porta. Devolve [(segmento do vão, ponto do lado do trinco, vizinho, tipo)].
+    vizinho None = a porta dá para fora da casa."""
+    def quem(pt):
+        for c in comodos:
+            gg = c.get("geo_final")
+            if gg is not None and gg.contains(pt):
+                return c["nome_final"]
+        return None
+    out = []
+    for p in portas:
+        (hx, hy), (qx, qy) = p["dobradica"], p["ponta"]
+        vao = LineString([(hx, hy), (qx, qy)])
+        L = vao.length or 1
+        mx, my = (hx + qx) / 2, (hy + qy) / 2
+        nx, ny = -(qy - hy) / L, (qx - hx) / L
+        lados = []
+        for k in (1, -1):
+            achou = None
+            for dist in (0.15, 0.30, 0.45):
+                achou = quem(Point(mx + k * nx * dist * m, my + k * ny * dist * m))
+                if achou:
+                    break
+            lados.append(achou)
+        if nome not in lados:
+            continue
+        viz = lados[1] if lados[0] == nome else lados[0]
+        out.append((vao, (qx, qy), viz, "porta"))
+    for d in divisas:
+        if d.length < 0.3 * m or d.distance(g) > 0.05 * m:
+            continue
+        if any(d.centroid.distance(v.centroid) < 0.30 * m for v, *_ in out):
+            continue                       # é o próprio vão de uma porta (mesmo lugar)
+        a, b = d.coords[0], d.coords[-1]
+        mx, my = (a[0] + b[0]) / 2, (a[1] + b[1]) / 2
+        L = d.length
+        nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+        lados = []
+        for k in (1, -1):
+            achou = None
+            for dist in (0.08, 0.15, 0.30):
+                achou = quem(Point(mx + k * nx * dist * m, my + k * ny * dist * m))
+                if achou:
+                    break
+            lados.append(achou)
+        if nome not in lados:
+            continue
+        viz = lados[1] if lados[0] == nome else lados[0]
+        out.append((d, a, viz, "passagem"))
+    return out
+
+
+def lugar_interruptor(g, vao, Q, tinta, m, direcao=None):
+    """Onde a mão vai ao entrar: na parede do cômodo, do lado do TRINCO (a folha aberta
+    não cobre o interruptor), passando o batente, a 15 cm do vão — na mesma parede da
+    porta, nunca dentro do vão da parede. Devolve ponto e normal para dentro do cômodo."""
+    (ax_, ay_), (bx_, by_) = vao.coords[0], vao.coords[-1]
+    # direção "para fora do vão" a partir do lado do trinco
+    if math.hypot(Q[0] - ax_, Q[1] - ay_) < math.hypot(Q[0] - bx_, Q[1] - by_):
+        ox, oy = ax_ - bx_, ay_ - by_
+    else:
+        ox, oy = bx_ - ax_, by_ - ay_
+    Lo = math.hypot(ox, oy) or 1
+    ux, uy = ox / Lo, oy / Lo
+    if direcao is not None:
+        ux, uy = direcao
+    borda = g.exterior
+    melhor = None
+    n = max(2, int(borda.length / (0.01 * m)))
+    for k in range(n):
+        s = k * borda.length / n
+        q = borda.interpolate(s)
+        dq = math.hypot(q.x - Q[0], q.y - Q[1])
+        if dq > 0.60 * m:
+            continue
+        ao_longo = (q.x - Q[0]) * ux + (q.y - Q[1]) * uy
+        if ao_longo <= 0.05 * m:
+            continue                           # do lado da dobradiça / em cima do vão
+        if q.distance(tinta) > 0.04 * m:
+            continue                           # não é parede (vão, janela, divisa)
+        (_, _), (nx, ny) = ponto_e_direcao(g, s, m)
+        torto = abs(nx * ux + ny * uy)
+        if torto > 0.3:
+            continue                           # batente (dentro do vão da parede)
+        nota = (abs(ao_longo - INT_DO_BATENTE_M * m) + abs((q.x - Q[0]) * nx + (q.y - Q[1]) * ny)
+                + torto * 1.0 * m)             # prefere a parede bem reta, não o recorte
+        if melhor is None or nota < melhor[0]:
+            melhor = (nota, s)
+    if melhor is None:
+        return None
+    return ponto_e_direcao(g, melhor[1], m)
+
+
 def trechos_livres(g, tinta, portas, m):
     """Pedaços da borda do cômodo onde cabe tomada: encostados em parede, longe dos
     cantos e das portas."""
@@ -247,6 +349,7 @@ def main():
     resultado, extra = ip.montar(a.dxf, a.janela, a.layer_paredes)
     doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
     tinta = extra[10]
+    tinta_janelas = unary_union([LineString(j) for j in janelas if j[0] != j[1]] or [Point(0, 0)])
     esc = m / 100.0      # desenho em cm -> 1; em m -> 0,01; em mm -> 10
 
     # blocos ADCE originais do Arthur
@@ -256,6 +359,14 @@ def main():
         imp = Importer(ezdxf.readfile(REF_AVA3), doc)
         imp.import_blocks(falta)
         imp.finalize()
+    if "ADCE_INTP1" not in doc.blocks:
+        # interruptor PARALELO (three-way) = o círculo do ADCE_INTS1 preenchido (CLAUDE.md)
+        (cx0, cy0), r0 = next(((e.dxf.center[0], e.dxf.center[1]), e.dxf.radius)
+                              for e in doc.blocks["ADCE_INTS1"] if e.dxftype() == "CIRCLE")
+        bp = doc.blocks.new("ADCE_INTP1")
+        bp.add_circle((cx0, cy0), r0)
+        h = bp.add_hatch(color=256)
+        h.paths.add_edge_path().add_arc((cx0, cy0), r0, 0, 360)
     for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152), (LAYER_DIAGONAIS, 30)):
         if nome not in doc.layers:
             doc.layers.add(nome, color=cor)
@@ -263,6 +374,7 @@ def main():
     ms = doc.modelspace()
 
     conferencia = []
+    total_int = [0]
     print(f"{'CÔMODO':<22} LUZ      TOMADAS")
     n_luz = n_tom = 0
     figura = []
@@ -278,7 +390,14 @@ def main():
         # no lado maior e faz o X em cada metade (CLAUDE.md)
         ret, lados = encostar_nas_paredes(retangulo_principal(g, m), paredes, m, g)
         rets = [ret]
-        if ip.sem_acento(c["nome_final"] or "") in duas:
+        x0r, y0r, x1r, y1r = ret
+        lado_maior = max(x1r - x0r, y1r - y0r) / m
+        lado_menor = max(min(x1r - x0r, y1r - y0r) / m, 0.01)
+        # 2 luzes (regra do Arthur, 10/12/2026): W demais para uma lâmpada só, ou cômodo
+        # comprido/grande onde uma lâmpada não ilumina tudo
+        dois_auto = (pv["iluminacao_W"] > MAX_W_LAMPADA
+                     or (lado_maior >= COMPRIDO_M and lado_maior / lado_menor >= COMPRIDO_RAZAO))
+        if ip.sem_acento(c["nome_final"] or "") in duas or dois_auto:
             x0, y0, x1, y1 = ret
             if x1 - x0 >= y1 - y0:
                 xm = (x0 + x1) / 2
@@ -301,6 +420,82 @@ def main():
                 "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
             n_luz += 1
             figura.append(("L", cx, cy, f"{pot}W"))
+        # interruptores: onde a mão vai ao entrar no cômodo
+        ents = entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
+        nome_s = ip.sem_acento(c["nome_final"] or "")
+        if any(k in nome_s for k in CIRCULACAO) and len(ents) >= 2:
+            # passagem: liga numa ponta e desliga na outra (three-way nas 2 entradas mais longe)
+            # uma ponta é a entrada vinda da sala/jantar (quem chega acende), a outra é a
+            # entrada mais longe dela
+            soc_c = [e for e in ents if e[2] and any(k in ip.sem_acento(e[2])
+                                                     for k in ("SALA", "JANTAR", "ESTAR", "COZINHA"))]
+            if soc_c:
+                a_ = soc_c[0]
+                b_ = max((e for e in ents if e is not a_), key=lambda e: Point(e[1]).distance(Point(a_[1])))
+            else:
+                pares = [(a, b) for i, a in enumerate(ents) for b in ents[i + 1:]]
+                a_, b_ = max(pares, key=lambda ab: Point(ab[0][1]).distance(Point(ab[1][1])))
+            escolha, bloco = [a_, b_], "ADCE_INTP1"
+        elif ents:
+            # quem chega em casa entra pela porta da rua: o interruptor da sala fica nela
+            rua = [e for e in ents if e[3] == "porta" and any(k in nome_s for k in ("SALA", "ESTAR"))
+                   and (e[2] is None or any(k in ip.sem_acento(e[2]) for k in EXTERNOS))]
+            rua.sort(key=lambda e: 0 if e[2] is None or "VARANDA" in ip.sem_acento(e[2]) else 1)
+            def ordem(e):
+                n = ip.sem_acento(e[2])
+                return min(i for i, k in enumerate(SOCIAL) if k in n)
+            soc = sorted([e for e in ents if e[2] and any(k in ip.sem_acento(e[2]) for k in SOCIAL)],
+                         key=ordem)
+            portas_ = [e for e in ents if e[3] == "porta"]
+            if portas_ and not any(k in nome_s for k in SOCIAL):
+                # quarto, banheiro...: a mão vai ao interruptor ao passar pela PORTA do cômodo
+                soc_p = [e for e in soc if e[3] == "porta"]
+                escolha = [(soc_p or portas_)[0]]
+            else:
+                escolha = [(rua or soc or portas_ or ents)[0]]
+            bloco = "ADCE_INTS1"
+        else:
+            # sem porta nem passagem (garagem aberta para a rua): entra pelo lado aberto;
+            # o interruptor fica na parede lateral, junto da ponta, do lado da casa
+            escolha, bloco = [], "ADCE_INTS1"
+            borda = g.exterior
+            n_am = max(2, int(borda.length / (0.05 * m)))
+            abertos = [i for i in range(n_am)
+                       if borda.interpolate(i * borda.length / n_am).distance(tinta) > 0.04 * m
+                       and borda.interpolate(i * borda.length / n_am).distance(tinta_janelas) > 0.20 * m]
+            if abertos:
+                pts = [borda.interpolate(i * borda.length / n_am) for i in abertos]
+                aberto = LineString([(q.x, q.y) for q in pts]) if len(pts) > 1 else None
+                if aberto is not None:
+                    casa_c = unary_union([cc["geo_final"] for cc in comodos
+                                          if cc.get("geo_final") is not None]).centroid
+                    ponta_q = min((pts[0], pts[-1]), key=lambda q: q.distance(casa_c))
+                    escolha = [(aberto, (ponta_q.x, ponta_q.y), None, "aberto")]
+        n_int = 0
+        for vao, Q, viz, tipo in escolha:
+            direcao = None
+            if tipo == "aberto":
+                # lado aberto: sobe pela parede lateral, para dentro do cômodo
+                cg = g.centroid
+                (ax_, ay_), (bx_, by_) = vao.coords[0], vao.coords[-1]
+                Lv = math.hypot(bx_ - ax_, by_ - ay_) or 1
+                nx_, ny_ = -(by_ - ay_) / Lv, (bx_ - ax_) / Lv
+                if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
+                    nx_, ny_ = -nx_, -ny_
+                direcao = (nx_, ny_)
+            lugar = lugar_interruptor(g, vao, Q, tinta, m, direcao)
+            if lugar is None:
+                continue
+            (px, py), (nx, ny) = lugar
+            ms.add_blockref(bloco, (px, py), dxfattribs={
+                "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+            figura.append(("S", px, py, nx, ny, bloco == "ADCE_INTP1"))
+            n_int += 1
+        total_int[0] += n_int
+        if not escolha:
+            print(f"  ! {c['nome_final']}: sem porta nem passagem achada — interruptor a definir")
+
         # tomadas
         trechos = trechos_livres(g, tinta, portas, m)
         if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
@@ -346,7 +541,7 @@ def main():
     base = os.path.join(a.saida, os.path.splitext(os.path.basename(a.dxf))[0] + "_pontos")
     doc.saveas(base + ".dxf")
     _png(resultado, extra, figura, base + ".png")
-    print(f"\n{n_luz} luminárias e {n_tom} tomadas. Original sem alteração.")
+    print(f"\n{n_luz} luminárias, {total_int[0]} interruptores e {n_tom} tomadas. Original sem alteração.")
     print(f"Salvo: {base}.dxf e {base}.png")
 
 
@@ -370,6 +565,10 @@ def _png(resultado, extra, figura, destino):
             ax.add_patch(plt.Circle((X(x), Y(y)), 0.178, fill=False, color="c", lw=1.2))
             ax.plot([X(x) - 0.178, X(x) + 0.178], [Y(y)] * 2, "c", lw=0.8)
             ax.text(X(x), Y(y) - 0.09, t, ha="center", va="center", fontsize=5, color="c")
+        elif f[0] == "S":
+            _, x, y, nx, ny, par = f
+            ax.add_patch(plt.Circle((X(x) + nx * 0.052, Y(y) + ny * 0.052), 0.052,
+                                    fill=par, color="r", lw=1.2))
         else:
             _, x, y, nx, ny, t = f
             L = 0.225
@@ -381,7 +580,7 @@ def _png(resultado, extra, figura, destino):
             ax.text(px + nx * (L + 0.15), py + ny * (L + 0.15), t, ha="center", va="center",
                     fontsize=5, color="m")
     ax.set_aspect("equal")
-    ax.set_title(f"{resultado['origem_dxf']} — luminárias (ciano) e tomadas (magenta)")
+    ax.set_title(f"{resultado['origem_dxf']} — luminárias (ciano), interruptores (vermelho) e tomadas (magenta)")
     ax.grid(alpha=0.3)
     fig.savefig(destino, dpi=120, bbox_inches="tight")
 

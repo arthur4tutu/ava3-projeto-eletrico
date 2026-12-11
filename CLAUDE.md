@@ -632,6 +632,26 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     cozinha quase reto (5,0 m em linha reta; pelo jantar seria 6,1 m e a bola do jantar iria a
     10 bocas); garagem pela luz do quarto 2 (curto); QD -> quarto 2, QD -> circulação e
     circulação -> banho com 2 eletrodutos; nenhum passa de 4 circuitos; iluminação toda 1,5 mm².
+  - SEM CONFLITO DESDE O INÍCIO (Arthur, 11/12/2026: "a criação do início até o fim tem que
+    ser pensada para que não seja conflitos"):
+    1) árvore do tronco: trecho cuja linha reta passa por cima de porta conta +3 m por porta;
+    2) QD com 4 bocas na frente e 4 atrás (o eletroduto que desce do QD corre na parede e pode
+       ir para o cômodo de trás);
+    3) curvas com "barriga" para o lado (desviam de porta/texto/eletroduto saindo reto da boca);
+    4) pesos: cruzar eletroduto, porta ou símbolo = 8; passar sobre texto = 4; encostar = 1;
+    5) eletrodutos lado a lado: testa as ordens de chegada até não se cruzarem;
+    6) REFAZ: cada eletroduto com problema é redesenhado olhando TODOS os outros (4 rodadas);
+    7) dois que se cruzam chegando na mesma caixa trocam de boca;
+    8) tracejado do jardim escolhe a curva que não cruza texto, símbolo, eletroduto nem porta;
+    9) rótulo/nome cortado por eletroduto, ou nome em cima de símbolo/texto, anda até 1,6 m.
+  - Texto ROMANS (nome do cômodo) é medido com a largura REAL do AutoCAD (caixa_texto_real):
+    a medida antiga dava ~40 % a menos (JANTAR 82 cm x 146 cm reais) e escondia conflitos.
+    O verificar_cruzamentos.py usa a mesma medida e agora confere texto sobre texto e nome
+    sobre símbolo (nº + letra do grupo, "2e", não conta).
+  - AVA3: 35 conflitos (medida real) -> 7. Zero eletroduto sobre porta, zero texto sobre texto,
+    todos os grupos no lugar. Sobram: 3 eletroduto x eletroduto (troncos QD -> sala passando no
+    jantar), 1 risquinho sobre porta, 1 risquinho e 1 "#1,5" cortados, título do jardim.
+    Rodada leva ~14 min (busca grande).
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

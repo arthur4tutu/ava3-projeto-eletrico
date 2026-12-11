@@ -5,13 +5,13 @@ Textos: a caixa real (com 1 cm de folga) é testada contra a spline.
 """
 import math
 
-from casa_layout import caixa_texto
+from casa_layout import caixa_texto_real as caixa_texto
 from conectar_eletrodutos import _caixa_pts, _toca, curva_real, inter_poli, ret_pts
 
 FOLGA = 1.0
 
 
-def verificar(doc, listar=12):
+def verificar(doc, listar=40):
     ms = doc.modelspace()
     splines, linhas, textos = [], [], []
     for e in ms:
@@ -99,6 +99,33 @@ def verificar(doc, listar=12):
                 n_tp += 1
                 problemas.append(("risquinho sobre porta", round(q[0][0], 1), round(q[0][1], 1)))
                 break
+    # texto sobre texto / texto sobre símbolo (nada sobre nada)
+    n_tt = 0
+    blocos = []
+    for e in ms.query("INSERT"):
+        if e.has_xdata("AVA3PONTO"):
+            from conectar_eletrodutos import caixa_bloco
+            blocos.append(caixa_bloco(e.doc, e))
+    for i, (t1, c1) in enumerate(textos):
+        for t2, c2 in textos[i + 1:]:
+            ox = min(c1[2], c2[2]) - max(c1[0], c2[0])
+            oy = min(c1[3], c2[3]) - max(c1[1], c2[1])
+            menor = min((c1[2] - c1[0]) * (c1[3] - c1[1]), (c2[2] - c2[0]) * (c2[3] - c2[1])) or 1
+            s1, s2 = t1.dxf.text.strip(), t2.dxf.text.strip()
+            par_nl = (s1.isdigit() and s2.replace(",", "").isalpha()) or \
+                (s2.isdigit() and s1.replace(",", "").isalpha())
+            if par_nl and abs(c1[1] - c2[1]) < 3:
+                continue          # "2e", "3k,l,m": nº + letra lado a lado no grupo, de propósito
+            if ox > 0 and oy > 0 and ox * oy > 0.2 * menor:
+                n_tt += 1
+                problemas.append((f"texto '{t1.dxf.text}' sobre texto '{t2.dxf.text}'",
+                                  round(c1[0], 1), round(c1[1], 1)))
+        if t1.dxf.layer == "TEXTO":
+            for b in blocos:
+                if c1[0] < b[2] and b[0] < c1[2] and c1[1] < b[3] and b[1] < c1[3]:
+                    n_tt += 1
+                    problemas.append((f"nome '{t1.dxf.text}' sobre símbolo", round(c1[0], 1), round(c1[1], 1)))
+    print(f"  texto sobre texto/símbolo: {n_tt}")
     print(f"  eletroduto cruzando eletroduto: {n_ee}  |  eletroduto sobre porta (arco/folha): {n_ep}"
           f"  |  texto/risquinho sobre porta: {n_tp}")
     print(f"  cruzamentos de eletroduto com risquinho/texto/eletroduto/porta (geometria real): "

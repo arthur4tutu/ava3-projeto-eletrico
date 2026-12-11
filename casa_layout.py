@@ -161,6 +161,30 @@ def caixa_texto(e):
             max(p[0] for p in cantos), max(p[1] for p in cantos))
 
 
+def caixa_texto_real(e):
+    """Caixa do TEXT com a largura REAL da ROMANS do AutoCAD (largura_romans). A caixa_texto
+    mede com a fonte estreita e, no nome do cômodo (h 18), dava ~40 % a menos: grupo de
+    risquinhos e eletroduto passavam por cima do nome no AutoCAD."""
+    r = caixa_texto(e)
+    estilo = e.dxf.get("style", "Standard") or "Standard"
+    if estilo.upper() != "ROMANS":
+        return r          # só a ROMANS tem a largura medida e calibrada no AutoCAD do Arthur
+    try:
+        wr = largura_romans(e.dxf.text, e.dxf.height, estilo, e.doc)
+    except Exception:
+        return r
+    w = r[2] - r[0]
+    if wr <= w or abs(e.dxf.get("rotation", 0.0)) > 1e-6:
+        return r
+    extra = wr - w
+    h = e.dxf.get("halign", 0)
+    if h in (1, 4):
+        return (r[0] - extra / 2, r[1], r[2] + extra / 2, r[3])
+    if h == 2:
+        return (r[0] - extra, r[1], r[2], r[3])
+    return (r[0], r[1], r[2] + extra, r[3])
+
+
 def ponto_texto(e):
     """Ponto de alinhamento do texto (o TextAlignmentPoint do AutoCAD)."""
     if e.dxf.get("halign", 0) == 0 and e.dxf.get("valign", 0) == 0:

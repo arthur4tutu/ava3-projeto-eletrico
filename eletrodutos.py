@@ -28,7 +28,7 @@ from shapely.geometry import LineString, Point
 from shapely.ops import unary_union
 
 import fiacao as fz
-from casa_layout import mover_texto, ponto_texto
+from casa_layout import caixa_texto_real, mover_texto, ponto_texto
 import importar_planta as ip
 from conectar_eletrodutos import caixa_bloco, info_bloco
 from fiacao import AMARELO, AZUL, Fiacao, _cx, _gap, _unit, d_poli, d_poli_ret, sobrepoe
@@ -93,7 +93,15 @@ class FiacaoPlanta(Fiacao):
         # 6 saídas para a iluminação toda ficar em 1,5 mm²)
         if "portas" not in b:
             if b["nome"].upper() == "ADCE_QDG-E":
-                b["portas"] = fz.portas(self.doc, b, n_face=4)
+                from conectar_eletrodutos import _rot_dir, geom_bloco, mundo
+                frente = fz.portas(self.doc, b, n_face=4)[:4]
+                _, plin = geom_bloco(self.doc, b["nome"])
+                ys = [q[1] for q in plin[0]]
+                corpo = [q[0] for q in plin[0] if q[1] < max(ys) - 1e-6]
+                x0, x1, y0 = min(corpo), max(corpo), min(ys)
+                tras = [(mundo(b, x0 + (x1 - x0) * (k + 0.5) / 4, y0), _rot_dir(b, 0, -1))
+                        for k in range(4)]
+                b["portas"] = frente + tras
             elif b.get("alimenta"):
                 # tomada que alimenta a vizinha: além da ponta, os 2 "ombros" do triângulo
                 # (cantos da base), saindo de lado, ao longo da parede — pontos diferentes
@@ -104,6 +112,37 @@ class FiacaoPlanta(Fiacao):
             else:
                 b["portas"] = fz.portas(self.doc, b)
         return b["portas"]
+
+    # formas: (a, b) = tangentes de saída/chegada; (a, b, s) = idem + barriga para o lado
+    # (s x distância, + esquerda / - direita da corda): a curva pode desviar de porta, texto
+    # e outro eletroduto sem sair torta da boca
+    FORMAS = Fiacao.FORMAS[:13] + [(a, a, sg * k) for k in (0.12, 0.25, 0.4) for a in (0.3, 0.5)
+                                   for sg in (1, -1)] + \
+        [(0.5, 0.25, sg * 0.2) for sg in (1, -1)] + [(0.25, 0.5, sg * 0.2) for sg in (1, -1)] + \
+        Fiacao.FORMAS[13:] + [(0.7, 0.7, sg * 0.6) for sg in (1, -1)]
+
+    def curva(self, e0, e3, forma, n=40):
+        if len(forma) == 2:
+            return super().curva(e0, e3, forma, n)
+        k = (e0[0], e3[0], forma)
+        if k in self._cache:
+            return self._cache[k]
+        (P0, d0), (P3, d3) = e0, e3
+        L = math.dist(P0, P3)
+        a, b, sb = forma
+        ux, uy = (P3[0] - P0[0]) / (L or 1), (P3[1] - P0[1]) / (L or 1)
+        nx, ny = -uy, ux
+        P1 = (P0[0] + d0[0] * a * L + nx * sb * L, P0[1] + d0[1] * a * L + ny * sb * L)
+        P2 = (P3[0] + d3[0] * b * L + nx * sb * L, P3[1] + d3[1] * b * L + ny * sb * L)
+
+        def B(t):
+            u = 1 - t
+            return (u ** 3 * P0[0] + 3 * u * u * t * P1[0] + 3 * u * t * t * P2[0] + t ** 3 * P3[0],
+                    u ** 3 * P0[1] + 3 * u * u * t * P1[1] + 3 * u * t * t * P2[1] + t ** 3 * P3[1])
+        g = dict(fit=[B(j / 8) for j in range(9)], t0=d0, t1=(-d3[0], -d3[1]),
+                 amostra=[B(j / n) for j in range(n + 1)], B=B)
+        self._cache[k] = g
+        return g
 
     def comodo_de(self, p):
         q = Point(p)
@@ -125,7 +164,7 @@ class FiacaoPlanta(Fiacao):
         self.reservas, self.moveis = [], []
         for e in self.ms.query("TEXT"):
             try:
-                r = fz.caixa_texto(e)
+                r = caixa_texto_real(e)
             except Exception:
                 continue
             self.obst.append(r)
@@ -291,7 +330,10 @@ class FiacaoPlanta(Fiacao):
         def toca(a, b):
             return not (a[2] < b[0] or b[2] < a[0] or a[3] < b[1] or b[3] < a[1])
 
-        def avaliar(l, forma, azuis, amarelos):
+        # PESOS: cruzar (eletroduto, porta, texto) é erro de verdade; encostar é defeito
+        CRUZA, PERTO = 8, 1
+
+        def avaliar(l, forma, azuis, amarelos, eu=None):
             g = self.curva(l["e0"], l["e2"], forma)
             cv = g["amostra"]
             cx = caixa(cv)
@@ -301,56 +343,76 @@ class FiacaoPlanta(Fiacao):
                 if b is l["b0"] or b is l["b2"] or not toca(cx, b["ret"]):
                     continue
                 d = d_poli_ret(cv, b["ret"])
-                lim = 6 if l["tipo"] == "azul" else 2
-                if d < lim:
-                    viol += 1
+                if d < 0.5:
+                    viol += CRUZA
+                    motivos.append(f"passa por cima do símbolo {b['nome']}")
+                elif d < (6 if l["tipo"] == "azul" else 2):
+                    viol += PERTO
                     motivos.append(f"perto do símbolo {b['nome']}")
             for a in azuis:
-                if not toca(cx, a["cx"]):
+                if a is eu or not toca(cx, a["cx"]):
                     continue
                 zonas = [(self._centro(b), self._raio(b) + 4) for b in ponta
                          if b is a["b0"] or b is a["b2"]]
-                if d_poli(cv, a["cv"], zonas) < (10 if l["tipo"] == "azul" else 5):
-                    viol += 3 if l["tipo"] != "azul" else 1
+                justas = [(c_, r_ - 3) for c_, r_ in zonas]     # só a própria caixa
+                d = d_poli(cv, a["cv"], zonas)
+                if d_poli(cv, a["cv"], justas) < 0.5:
+                    viol += CRUZA
+                    motivos.append(f"cruza o tronco {a['trecho']}")
+                    bate.append(a)
+                elif d < (10 if l["tipo"] == "azul" else 5):
+                    viol += PERTO
                     motivos.append(f"encosta no tronco {a['trecho']}")
                     bate.append(a)
             for y in amarelos:
-                if not toca(cx, y["cx"]):
+                if y is eu or not toca(cx, y["cx"]):
                     continue
-                zonas = [(self._centro(l["b0"]), self._raio(l["b0"]) + 3)] if l["b0"] is y["b0"] else []
-                if d_poli(cv, y["cv"], zonas) < 3:
-                    viol += 3
+                zonas = [(self._centro(b), self._raio(b) + 3) for b in ponta
+                         if b is y["b0"] or b is y["b2"]]
+                d = d_poli(cv, y["cv"], zonas)
+                if d_poli(cv, y["cv"], [(c_, r_ - 2) for c_, r_ in zonas]) < 0.5:
+                    viol += CRUZA
+                    motivos.append("cruza outro ramal")
+                elif d < 3:
+                    viol += PERTO
                     motivos.append("encosta em outro ramal")
             for r in self.reservas:
-                if toca(cx, r) and d_poli_ret(cv, r) < 2:
-                    viol += 1
-                    motivos.append("passa sobre um texto")
+                if toca(cx, r):
+                    d = d_poli_ret(cv, r)
+                    if d < 0.5:
+                        viol += CRUZA // 2
+                        motivos.append("passa sobre um texto")
+                    elif d < 2:
+                        viol += PERTO
+                        motivos.append("encosta num texto")
             if any(toca(cx, pc) for pc, _ in self.portas_pts) and porta_cruza(cv):
-                viol += 3
+                viol += CRUZA
                 motivos.append("passa sobre o arco/folha de uma porta")
             if proprio(cv, l["b0"]) or proprio(cv, l["b2"]):
-                viol += 5
+                viol += CRUZA
                 motivos.append("volta para dentro do próprio símbolo")
             if l["tipo"] == "amarelo" and perto_parede(cv):
-                viol += 1
+                viol += PERTO
                 motivos.append("acompanha a parede")
             return viol, motivos, g, bate
 
+        def escolher(l, azuis, amarelos, eu=None):
+            melhor = None
+            for forma in self.FORMAS:
+                viol, motivos, g, bate = avaliar(l, forma, azuis, amarelos, eu)
+                if melhor is None or viol < melhor[0]:
+                    melhor = (viol, forma, motivos, g, bate)
+                if viol == 0:
+                    break
+            return melhor
+
         def plano(idx):
             aplicar(idx)
-            azuis, amarelos, total, ruins = [], [], 0, set()
+            azuis, amarelos, ruins = [], [], set()
+            links = {}
             for grupo_l, destino in ((troncos, azuis), (ramais, amarelos)):
                 for l in grupo_l:
-                    melhor = None
-                    for forma in self.FORMAS:
-                        viol, motivos, g, bate = avaliar(l, forma, azuis, amarelos)
-                        if melhor is None or viol < melhor[0]:
-                            melhor = (viol, forma, motivos, g, bate)
-                        if viol == 0:
-                            break
-                    viol, forma, motivos, g, bate = melhor
-                    for a in bate:
-                        ruins |= {id(a["b0"]), id(a["b2"])}
+                    viol, forma, motivos, g, bate = escolher(l, azuis, amarelos)
                     item = dict(b0=l["b0"], b2=l["b2"], cv=g["amostra"], cx=caixa(g["amostra"]), viol=viol,
                                 motivos=motivos, geo=g, bend=forma)
                     if l["tipo"] == "azul":
@@ -358,15 +420,105 @@ class FiacaoPlanta(Fiacao):
                     else:
                         item["pt"] = l["pt"]
                     destino.append(item)
-                    total += viol
-                    if viol:
-                        ruins |= {id(l["b0"]), id(l["b2"])}
+                    links[id(item)] = l
+            # eletrodutos LADO A LADO (mesmas 2 caixas): troca as bocas de chegada entre eles
+            # até não se cruzarem (a ordem das bocas tem de ser a mesma nas duas pontas)
+            grupos = {}
+            for item in azuis:
+                grupos.setdefault((id(item["b0"]), id(item["b2"])), []).append(item)
+            from itertools import permutations
+            for its in grupos.values():
+                if len(its) < 2:
+                    continue
+                ls = [links[id(i)] for i in its]
+                e2s = [l["e2"] for l in ls]
+                melhor_p = None
+                for perm in permutations(range(len(ls))):
+                    for l, k in zip(ls, perm):
+                        l["e2"] = e2s[k]
+                    tmp = []
+                    custo = 0
+                    outros = [a for a in azuis if a not in its]
+                    for l in ls:
+                        v, f_, m_, g, _ = escolher(l, outros + tmp, amarelos)
+                        tmp.append(dict(b0=l["b0"], b2=l["b2"], cv=g["amostra"], cx=caixa(g["amostra"]),
+                                        trecho="", geo=g, bend=f_, viol=v, motivos=m_))
+                        custo += v
+                    if melhor_p is None or custo < melhor_p[0]:
+                        melhor_p = (custo, perm, tmp)
+                _, perm, tmp = melhor_p
+                for l, k in zip(ls, perm):
+                    l["e2"] = e2s[k]
+                for item, t in zip(its, tmp):
+                    item.update(cv=t["cv"], cx=t["cx"], geo=t["geo"], bend=t["bend"], viol=t["viol"],
+                                motivos=t["motivos"])
+
+            # REFAZ (rip-up and reroute): cada eletroduto com problema é desenhado de novo
+            # olhando TODOS os outros (inclusive os que vieram depois dele), até não melhorar
+            for _ in range(4):
+                mudou = False
+                for item in azuis + amarelos:
+                    if not item["viol"]:
+                        continue
+                    l = links[id(item)]
+                    viol, forma, motivos, g, bate = escolher(l, azuis, amarelos, eu=item)
+                    atual = avaliar(l, item["bend"], azuis, amarelos, eu=item)[0]
+                    if viol < atual:
+                        item.update(cv=g["amostra"], cx=caixa(g["amostra"]), viol=viol, motivos=motivos,
+                                    geo=g, bend=forma)
+                        mudou = True
+                    else:
+                        item["viol"] = atual
+                if not mudou:
+                    break
+            # TROCA DE BOCAS: dois eletrodutos que chegam na MESMA caixa e se cruzam trocam
+            # de boca nessa caixa e são redesenhados; fica se o total dos dois melhorar
+            todos = azuis + amarelos
+            for _ in range(3):
+                trocou = False
+                for i, A in enumerate(todos):
+                    for B_ in todos[i + 1:]:
+                        comum = [b for b in (A["b0"], A["b2"]) if b is B_["b0"] or b is B_["b2"]]
+                        if not comum or not toca(A["cx"], B_["cx"]):
+                            continue
+                        b = comum[0]
+                        zonas = [(self._centro(b), 0.1)]
+                        if d_poli(A["cv"], B_["cv"], zonas) >= 0.5:
+                            continue
+                        la, lb = links[id(A)], links[id(B_)]
+                        ka = "e0" if la["b0"] is b else "e2"
+                        kb = "e0" if lb["b0"] is b else "e2"
+                        antes = A["viol"] + B_["viol"]
+                        la[ka], lb[kb] = lb[kb], la[ka]
+                        va = escolher(la, azuis, amarelos, eu=A)
+                        vb = escolher(lb, azuis, amarelos, eu=B_)
+                        if va[0] + vb[0] < antes:
+                            for it, (v, f_, m_, g, _) in ((A, va), (B_, vb)):
+                                it.update(cv=g["amostra"], cx=caixa(g["amostra"]), viol=v, motivos=m_,
+                                          geo=g, bend=f_)
+                            trocou = True
+                        else:
+                            la[ka], lb[kb] = lb[kb], la[ka]
+                if not trocou:
+                    break
+
+            # nota final: cada eletroduto contra todos os outros
+            total = 0
+            for item in azuis + amarelos:
+                l = links[id(item)]
+                v, m_, _, bate = avaliar(l, item["bend"], azuis, amarelos, eu=item)
+                item["viol"], item["motivos"] = v, m_
+                total += v
+                if v:
+                    ruins |= {id(item["b0"]), id(item["b2"])}
+                    for a in bate:
+                        ruins |= {id(a["b0"]), id(a["b2"])}
             return total, azuis, amarelos, ruins & set(opcoes)
 
         idx = {}
         total, azuis, amarelos, ruins = plano(idx)
         tentativas = 0
-        while total and tentativas < 20:
+        while total and tentativas < 12:
             melhorou = False
             for bid in sorted(ruins):
                 for a in range(1, len(opcoes[bid])):
@@ -379,7 +531,7 @@ class FiacaoPlanta(Fiacao):
                         idx, (total, azuis, amarelos, ruins) = novo, res
                         melhorou = True
                         break
-                if melhorou or tentativas >= 20:
+                if melhorou or tentativas >= 12:
                     break
             if not melhorou:
                 break
@@ -400,15 +552,17 @@ def mover_rotulos(f, comodos):
         e, r = item
         f1 = 1.5
         rf = (r[0] - f1, r[1] - f1, r[2] + f1, r[3] + f1)
-        if not any(fz.seg_no_ret(p, q, rf) for p, q in f.segs):
+        sobre = any(sobrepoe(r, b["ret"], 0) for b in f.blocos) or \
+            any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis)
+        if not sobre and not any(fz.seg_no_ret(p, q, rf) for p, q in f.segs):
             continue
         f.obst.remove(r)
         x0, y0 = ponto_texto(e)
         dono = next((g for _, g in comodos if g.buffer(5).contains(Point(x0, y0))), None)
         achou = None
-        for raio in range(4, 72, 4):
-            for k in range(24):
-                a = 2 * math.pi * k / 24
+        for raio in range(3, 160, 3):
+            for k in range(36):
+                a = 2 * math.pi * k / 36
                 dx, dy = raio * math.cos(a), raio * math.sin(a)
                 nr = (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
                 if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
@@ -527,6 +681,23 @@ def condutos(arestas, circs_hub, circs):
     return saida
 
 
+PORTAS_PLANTA = []          # [(caixa, pontos)] do arco+folha de cada porta (posto no main)
+
+
+def _cruza_seg(p1, p2, q1, q2):
+    def o(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    return (o(p1, p2, q1) * o(p1, p2, q2) < 0) and (o(q1, q2, p1) * o(q1, q2, p2) < 0)
+
+
+def portas_no_caminho(a, b):
+    n = 0
+    for _, pts in PORTAS_PLANTA:
+        if any(_cruza_seg(a, b, q1, q2) for q1, q2 in zip(pts, pts[1:])):
+            n += 1
+    return n
+
+
 def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
     """Nota da árvore do tronco (menor = melhor):
     1) circuito sem bitola na tabela; 2) bola acima de 8 bocas / QD sem saída;
@@ -568,6 +739,10 @@ def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
     for a, b in arestas:
         if any(d_seg(pos[h], pos[a], pos[b]) < 120 for h in bocas_proprias if h not in (a, b)):
             comp += 300
+    # pensado desde o início: trecho cuja linha reta passa por cima de porta conta 3 m a mais
+    # por porta (o desenho teria de dar a volta ou cruzaria o arco); com 2 eletrodutos, x2
+    for a, b, _ in cds:
+        comp += 300 * portas_no_caminho(pos[a], pos[b])
     return (fora, estouro, sobe_luz, sobe, comp, max(len(cs) for _, _, cs in cds))
 
 
@@ -681,6 +856,7 @@ def main():
     linhas = [dict(n=n, s=c["fio"], v=c["V"]) for n, c in circs.items()]
     f = FiacaoPlanta(doc, linhas, comodos, paredes)
     f.ler_obstaculos()
+    PORTAS_PLANTA[:] = f.portas_pts
     b_por_handle = {b["e"].dxf.handle: b for b in f.blocos}
     pts = ler(doc)
     for p in pts:
@@ -884,7 +1060,22 @@ def main():
             else:
                 e0 = borda(jp[i], jp[j]["p"])
                 e3 = borda(jp[j], jp[i]["p"])
-            g = f.curva(e0, e3, (0.30, 0.30))
+            def nota_j(g):
+                cv = g["amostra"]
+                n = 0
+                for _, r in f.moveis:
+                    if d_poli_ret(cv, r) < 1.5:
+                        n += 8
+                for b in f.blocos:
+                    if d_poli_ret(cv[2:-2], b["ret"]) < 1.0:
+                        n += 8
+                for sg in f.segs_curva.values():
+                    if sg and d_poli(cv, [sg[0][0]] + [q for _, q in sg]) < 1.0:
+                        n += 8
+                if any(d_poli(cv, pts) < 1.0 for _, pts in f.portas_pts):
+                    n += 8
+                return n
+            g = min((f.curva(e0, e3, fm) for fm in [(0.30, 0.30)] + f.FORMAS), key=nota_j)
             t0, t1 = _unit(g["t0"]), _unit(g["t1"])
             fit = [(p[0], p[1], 0.0) for p in g["fit"]]
             sp = doc.modelspace().add_spline(dxfattribs={"layer": fz.LAY, "color": AMARELO,

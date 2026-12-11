@@ -40,7 +40,8 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
    caminho (símbolos copiados do AVA3), 70 W cada; interruptor dentro de casa na porta
    do jardim ("-n- k,l,m").
 6. **Circuitos** (`circuitos.py`): iluminação ≠ tomada; < 1270 W por circuito;
-   banheiro sozinho (FCA 0,60, curva C); molhadas só delas (curva C); jardim fio 2,5;
+   banheiro sozinho (FCA 0,60, curva C); molhadas só delas (curva C); jardim fio 1,5
+   (forma certa, 11/12/2026; sobe a bitola só se I_C não passar);
    I_P < I_D < I_C; fases A/B/C equilibradas; letras a, b, c…; textos na planta;
    QUADRO DE CARGAS no DXF (ELTEX00) + CSV + MEMORIAL (fórmula → números).
    AVA3: 10 circuitos, 8470 W (A 2720 / B 2600 / C 3150).
@@ -59,9 +60,11 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
    luminária em luminária saindo do QD, ramais amarelos em spline, 8 bocas fixas por
    caixa, nada cruzando, risquinhos F/N/T/R/paralelo com nº em cima e bitola embaixo,
    raminho a 65°. Reaproveitar o que já existe em `fiacao.py` / `conectar_eletrodutos.py`
-   / `verificar_*.py` (feitos para a casa de teste).
-4. **Entrada EDP** (categoria pela carga instalada, sem fator de demanda), **unifilar e
-   trifilar** (QDLF - APT), **legenda** só com os símbolos usados, **carimbo** IFES.
+   / `verificar_*.py` (feitos para a casa de teste). Bitola do eletroduto pela taxa de
+   40 % e FCA conferido pelo traçado (CLAUDE.md, seção "Caderno do Arthur").
+4. **Entrada EDP** (categoria pela carga instalada, sem fator de demanda), **espinha de
+   peixe** (CLAUDE.md, "Caderno do Arthur"), **unifilar e trifilar** (QDLF - APT),
+   **legenda** só com os símbolos usados, **carimbo** IFES.
 5. **Prancha A1** completa e plotagem em PDF.
 6. Depois: condomínio (etapa separada) e transformar em ferramenta/app.
 
@@ -69,8 +72,11 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 
 - TUEs: regra (ver etapa 1).
 - Posição do QD.
-- Fotos que o Arthur vai mandar (11/12/2026) — "super importantes para essa parte e
-  os futuros projetos": ler com atenção e transformar em regra no CLAUDE.md.
+- Fotos do caderno (11/12/2026): LIDAS. Regras no CLAUDE.md, seção "Caderno do Arthur";
+  transcrição completa no doc do Project "CADERNO_DO_ARTHUR.md". O caderno tem erros
+  antigos: vale o método, não os números.
+- Terra compartilhado no eletroduto (o caderno permite): por enquanto o desenho segue o
+  AVA3, com o terra de cada circuito — o Arthur pode mudar.
 
 ## Regras de trabalho com o Arthur
 

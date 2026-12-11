@@ -65,10 +65,11 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
   O quadro do AVA3 também usa 2#10 no chuveiro.
 - Circuito 14 — Máquina de lavar (600W): classificar como TUE (não TUG),
   circuito exclusivo para o motor.
-- Circuito 16 — Área verde (iluminação): manter fio 2,5 mm².
-  Adotar FCA 0,70 nesse trajeto (10,51A < 16A < 15,79A). NÃO subir pra 4 mm².
-  Obs: o FCA 0,70 só se justifica se o trecho tiver menos circuitos agrupados
-  no eletroduto — conferir no traçado antes de defender.
+- Circuito 16 — Área verde (iluminação, 1335 W): no AVA3 entregue ficou 2,5 mm²
+  com disjuntor de 16 A, mas a conta não fecha (24 × 0,70 × 0,94 = 15,79 A < 16 A).
+  FORMA CERTA (Arthur, 11/12/2026: "o certo seria dividir e deixar iluminação 1,5 mm";
+  o 2,5 foi atalho da época): dividir em 2 circuitos abaixo de 1270 W e usar 1,5 mm²,
+  subindo a bitola só se I_C não passar. Vale para todo jardim na ferramenta.
 - Circuito 17 — Iluminação área íntima (quartos, banheiros, circulação):
   carga total 660W (não 760W), fio 1,5 mm².
 - Circuitos 10 e 12 — Tomadas de banheiro (600W cada): fio 2,5 mm²,
@@ -106,8 +107,10 @@ O disjuntor fica ENTRE a corrente de projeto e a corrente corrigida.
 
 O gabarito é a fiação REAL do AVA3. Antes de desenhar, estude (só leitura,
 numa cópia) como o AVA3 desenha eletrodutos, risquinhos e numeração, e copie
-esse padrão exatamente. O FCA é fixo (ver circuitos):
+esse padrão exatamente. No AVA3 JÁ ENTREGUE o FCA é fixo (ver circuitos):
 desenhe os eletrodutos para representação, não recalcule FCA pelo traçado.
+Nos projetos novos da ferramenta, o FCA é conferido pelo traçado, como no
+caderno do Arthur (ver "Caderno do Arthur" > "FCA pelo traçado").
 
 ### Traçado — 3 tipos de linha, cada uma com função própria
 
@@ -558,7 +561,8 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   "AVA3PONTO" tipo, cômodo e W) e grava _circuitos.dxf + _quadro.csv + _memorial.txt.
   - Iluminação separada de tomada. Luz: social, depois íntima (quartos, banheiros,
     circulação), juntando cômodos vizinhos; luzes do mesmo cômodo no mesmo circuito.
-  - Jardim: circuito próprio, fio 2,5 (como o circuito 16 do AVA3).
+  - Jardim: circuito próprio, abaixo de 1270 W, fio 1,5 como toda iluminação; sobe só
+    se I_C não passar (Arthur, 11/12/2026 — antes era 2,5, cópia do atalho do AVA3).
   - TUG seca: social e íntima. Áreas molhadas (cozinha, copa, serviço, lavanderia,
     garagem) em circuitos só delas, curva C. Cada banheiro no seu circuito, FCA 0,60,
     curva C (circuitos 10 e 12 do AVA3).
@@ -571,6 +575,93 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     lugar vazio do desenho.
   - Ainda falta: TUEs (chuveiro, ar, máquina) — dependem da lista do Arthur/cliente.
 - Próxima etapa: TUEs e eletrodutos.
+
+## Caderno do Arthur (fotos de 11/12/2026)
+
+O Arthur mandou 18 fotos do caderno da matéria (feito à mão, antes do Claude).
+Transcrição completa no doc do Project "CADERNO_DO_ARTHUR.md".
+- REGRA DE OURO (Arthur, 11/12/2026): o caderno tem erros de conta e atalhos da época
+  ("foram erros meus do passado"). Copiar o MÉTODO e o jeito de DESENHAR; os VALORES
+  e as decisões vêm deste arquivo. Se o caderno e este arquivo discordarem, vale este
+  arquivo — "sempre siga nosso padrão (a forma certa)". Não perguntar de novo sobre as
+  contas antigas do caderno.
+
+### Dimensionamento — o passo a passo do caderno
+- Antes: Tab. 33 → método nº 7 (condutor isolado em eletroduto embutido em alvenaria)
+  = B1. Tab. 46 → nº de condutores carregados (2 em F+N e em F+F de 220 V; 3 no
+  alimentador trifásico). Tab. 36 = PVC (as 37 a 39 são EPR/XLPE; usamos a 36).
+- 1º passo — seção mínima (Tab. 47): iluminação 1,5 mm², força 2,5 mm²
+  ("0,75 mm² — 11 A não pode").
+- 2º passo — I_P = P/V e I_C = I0 × FCA × FCT; I_P < I_D < I_C (como acima).
+  Tab. 36, B1, 3 condutores carregados (trifásico): 10 mm² → 50 A; 16 → 68 A; 25 → 89 A.
+- 3º passo — queda de tensão (fórmula de "Queda de tensão" acima), ≤ 4 %. Exemplos do
+  caderno: 9,45 A, 20 m, 127 V → 3,11 V = 2,45 %; 9,09 A, 10 m, 220 V → 1,49 V = 0,68 %.
+  2,5 mm²: R = 8,87 Ω/km, X = 0,15 Ω/km. O padrão continua cos φ = 0,90 / sen φ = 0,44;
+  a tabela do caderno abaixo é só para quando a questão der o tipo de carga:
+  resistivo puro (chuveiro, LED) 1,00/0,00 · padrão da concessionária 0,95/0,31 ·
+  motor de alto rendimento 0,92/0,39 · ar-condicionado/motor médio 0,90/0,44 ·
+  motor em carga parcial 0,80/0,60 · muito indutivo/reator antigo 0,75/0,66 ·
+  motor de indução sem carga 0,70/0,71.
+- Neutro (Tab. 48): igual à fase até 25 mm². Terra (Tab. 58): igual à fase até 16 mm².
+- BTU → W: Tab. 06 da Coletânea EDP (pág. 46): 12000 BTU = 1690 W; 18000 BTU = 2570 W
+  (2860 VA).
+- Trifásico: I = P / 380, onde 380 ≈ √3 × 220 (é o mesmo P/(√3 × 220) da seção EDP).
+
+### FCA pelo traçado (etapa dos eletrodutos, projetos novos)
+- O FCA de cada circuito sai do trecho de eletroduto MAIS CHEIO por onde ele passa:
+  nº de circuitos nesse trecho → Tab. 42 (2 = 0,80; 3 = 0,70; 4 = 0,65; 5 = 0,60;
+  6 = 0,57).
+- No caderno, cada trecho leva escrito ao lado "nº = FCA" (ex.: "5 = 0,60",
+  "6 = 0,57"). A ferramenta faz a conta e o memorial mostra o trecho usado.
+- Até existir o traçado, a etapa 4 usa o FCA adotado (0,70; banheiro 0,60). Depois de
+  traçar, se algum trecho juntar mais circuitos que isso, recalcular I_C (e a bitola).
+
+### Eletroduto — taxa de ocupação de 40 %
+- Soma das áreas EXTERNAS dos cabos ≤ 40 % da área interna do eletroduto.
+  A = π × D² / 4 ; D_int = D_ext + tolerância − 2 × espessura.
+- Cabos (mm² → Ø ext → área): 1,5 → 2,9 → 6,60 · 2,5 → 3,5 → 9,62 · 4 → 4,0 → 12,56 ·
+  6 → 4,6 → 16,61 · 10 → 5,9 → 27,33 · 16 → 7,5 → 44,16 · 25 → 8,6 → 58,06 ·
+  35 → 10,6 → 88,20 · 50 → 12,0 → 113,04 · 70 → 13,7 → 147,34 · 95 → 15,8 → 195,97 ·
+  120 → 17,3 → 234,94 · 150 → 19,6 → 301,57 · 185 → 21,5 → 362,87 ·
+  240 → 24,4 → 467,36 · 300 → 29,2 → 669,32.
+- Eletroduto rosca (pol → D_ext / tol. / espessura / D_int → área útil 40 %):
+  1/2" 21,1/0,3/2,5/16,4 → 84,45 · 3/4" 26,2/0,3/2,6/21,3 → 142,46 ·
+  1" 33,2/0,3/3,2/27,1 → 230,60 · 1 1/4" 42,2/0,3/3,6/35,3 → 391,27 ·
+  1 1/2" 47,8/0,4/4,0/40,2 → 507,49 · 2" 59,4/0,4/4,6/50,6 → 803,95 ·
+  2 1/2" 75,1/0,4/5,5/64,5 → 1306,32 · 3" 88,0/0,4/6,2/76,0 → 1813,66.
+- Exemplos do caderno: 3 × 6,60 + 9 × 9,62 = 106,38 mm² → 1/2" não cabe (84,45), vai
+  3/4". Geral 4 × 16 mm² = 176,71 mm² → 1". Somar os cabos que o DESENHO mostra no
+  trecho (F/N/T/R de cada circuito, como no AVA3).
+- O caderno diz "terra pode ser compartilhado" (1 terra por eletroduto, ocupação menor).
+  O desenho continua com o terra de cada circuito, como no AVA3, até o Arthur mudar.
+- O ø20 mm das notas do professor ("eletrodutos não cotados") equivale ao 1/2" da tabela;
+  só cotar na planta o trecho que der maior.
+
+### Quadro de cargas (jeito do caderno)
+- Colunas do AVA3: Nº | TIPO | POTÊNCIA | CONDUTOR | TERRA | FASE A | B | C | DISJUNTOR;
+  a versão do condomínio tem mais a coluna ESPECIFICAÇÕES (o que é cada circuito).
+- TUE de 220 V: metade da potência em cada fase. Linha TOTAL com a soma de cada fase.
+- Meta de equilíbrio = total ÷ 3 por fase (no AVA3: 27755 / 3 = 9251 W).
+
+### Espinha de peixe (distribuição dos circuitos nas fases)
+Vai junto do quadro/unifilar (etapa da entrada). Como o Arthur desenha:
+1. Retângulo em cima com o disjuntor geral (DJ); dele descem 3 barras verticais A, B, C.
+2. Cada "costela" é uma linha horizontal com UM ponto cheio (●) numa fase; dela saem
+   2 circuitos, um para a esquerda e um para a direita, cada um com o símbolo do
+   disjuntor (meia-volta ⌒) e o nº do circuito na ponta.
+3. Linha que cruza uma barra SEM ponto não liga nela.
+4. Circuito de 220 V = laço em "U" juntando os pontos de duas fases vizinhas (A-B ou
+   B-C), com um disjuntor só e o nº.
+5. Embaixo, pontos de reserva alternando A, B, C (3 de cada).
+6. Antes de desenhar, listar os circuitos por grupo (A, B, C, AB, BC, AC) e conferir no
+   fim que TODOS aparecem (no caderno o circuito 12 ficou de fora — não repetir).
+
+### AutoCAD (anotações do caderno)
+- SPL spline · HATCH preenche área · LT tipo de linha (DASHED) · OS osnap · EXPLODE ·
+  LA layers · DRAWORDER (frente/trás).
+- Salvar em versão antiga (a referência do AVA3 é DXF 2018): File > Save As > Files of
+  type > AutoCAD 2018/LT2018 Drawing. Para deixar de padrão: OP > aba Open and Save >
+  File Save > "Save as" = AutoCAD 2018/LT2018 Drawing.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

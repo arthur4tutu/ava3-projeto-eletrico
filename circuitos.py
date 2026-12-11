@@ -146,9 +146,11 @@ def dividir(pts):
         FCA_PADRAO, "B")
     add("Iluminação", empacotar(por_comodo(luzes, lambda n: tem(n, INTIMA))), 1.5,
         FCA_PADRAO, "B")
-    # jardim: circuito próprio, fio 2,5 (como o circuito 16 do AVA3)
+    # jardim: circuito próprio, abaixo de 1270 W, fio 1,5 como toda iluminação
+    # (Arthur, 11/12/2026: "o certo seria dividir e deixar iluminação 1,5 mm"; o 2,5 do
+    # circuito 16 do AVA3 foi atalho da época). Só sobe a bitola se I_C não passar.
     for n in dict.fromkeys(p["comodo"] for p in jardim):
-        add("Iluminação externa", empacotar(por_comodo(jardim, lambda x, n=n: x == n)), 2.5,
+        add("Iluminação externa", empacotar(por_comodo(jardim, lambda x, n=n: x == n)), 1.5,
             FCA_PADRAO, "B")
     # tomadas secas: social, depois íntima
     seca = lambda n: not tem(n, BANHEIRO + MOLHADA)

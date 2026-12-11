@@ -739,9 +739,12 @@ def main():
     os.makedirs(a.saida, exist_ok=True)
     base = os.path.join(a.saida, os.path.splitext(os.path.basename(a.dxf))[0] + "_pontos")
     doc.saveas(base + ".dxf")
-    _png(resultado, extra, figura, base + ".png")
+    _png(resultado, extra, figura, base + "_esquema.png")
+    # a figura principal é o PRÓPRIO DXF desenhado (os símbolos de verdade do Arthur)
+    _png_cad(base + ".dxf", base + ".png", unary_union([cc["geo_final"] for cc in comodos
+                                       if cc.get("geo_final") is not None]).bounds, m)
     print(f"\n{n_luz} luminárias, {total_int[0]} interruptores e {n_tom} tomadas. Original sem alteração.")
-    print(f"Salvo: {base}.dxf e {base}.png")
+    print(f"Salvo: {base}.dxf, {base}.png (desenho) e {base}_esquema.png")
 
 
 def _blocos_jardim(doc):
@@ -884,6 +887,33 @@ def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, fi
         postos.append(q)
         nb += 1
     return na, nb, ne
+
+
+def _png_cad(dxf, destino, caixa, m):
+    """Desenha o DXF gerado como no AutoCAD (fundo branco, linhas pretas, símbolos reais),
+    sem a layer de conferência das diagonais."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from ezdxf.addons.drawing import RenderContext, Frontend
+    from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+    from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
+    d = ezdxf.readfile(dxf)
+    msp = d.modelspace()
+    for e in list(msp.query(f'*[layer=="{LAYER_DIAGONAIS}"]')):
+        msp.delete_entity(e)
+    fig, ax = plt.subplots(figsize=(14, 14))
+    cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK)
+    Frontend(RenderContext(d), MatplotlibBackend(ax), config=cfg).draw_layout(msp, finalize=False)
+    if caixa:
+        x0, y0, x1, y1 = caixa
+        ax.set_xlim(x0 - 0.3 * m, x1 + 0.3 * m)
+        ax.set_ylim(y0 - 0.3 * m, y1 + 0.3 * m)
+    ax.set_aspect("equal")
+    ax.set_xticks([])
+    ax.set_yticks([])
+    fig.savefig(destino, dpi=130, bbox_inches="tight")
+    plt.close(fig)
 
 
 def _png(resultado, extra, figura, destino):

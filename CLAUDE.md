@@ -575,6 +575,14 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     lugar vazio do desenho.
   - Ainda falta: TUEs (chuveiro, ar, máquina) — dependem da lista do Arthur/cliente.
 - Próxima etapa: TUEs e eletrodutos.
+- POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
+  que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
+  - Achar o centro de cargas: média das posições de todos os pontos ponderada pela
+    potência (TUEs incluídas). O QD vai na parede LIVRE mais perto desse ponto.
+  - Preferir área comum (circulação/corredor/hall; senão sala, jantar ou cozinha).
+  - Nunca: banheiro ou perto de chuveiro/pia, dentro de quarto, atrás ou no giro de
+    porta, atrás/em cima de móvel, parede com janela, em cima de tomada/interruptor.
+  - Bloco Adce_QDG-E, h = 1,50 m, encostado na face da parede (como o interruptor).
 
 ## Caderno do Arthur (fotos de 11/12/2026)
 

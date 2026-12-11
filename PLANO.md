@@ -71,7 +71,8 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 ## Pendências / decisões em aberto
 
 - TUEs: regra (ver etapa 1).
-- Posição do QD.
+- Posição do QD: DECIDIDA (11/12/2026) — centro de cargas, parede livre no meio da casa
+  (CLAUDE.md, etapa 4).
 - Fotos do caderno (11/12/2026): LIDAS. Regras no CLAUDE.md, seção "Caderno do Arthur";
   transcrição completa no doc do Project "CADERNO_DO_ARTHUR.md". O caderno tem erros
   antigos: vale o método, não os números.

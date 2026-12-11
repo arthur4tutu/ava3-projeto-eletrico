@@ -652,6 +652,18 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     todos os grupos no lugar. Sobram: 3 eletroduto x eletroduto (troncos QD -> sala passando no
     jantar), 1 risquinho sobre porta, 1 risquinho e 1 "#1,5" cortados, título do jardim.
     Rodada leva ~14 min (busca grande).
+  - ROTAS POR GRUPO DE CÔMODOS (Arthur, 11/12/2026, desenho à mão: "com 3 saídas do quadro eu
+    resolvo a casa toda ... fazer grupos de cômodos"): 1 rota do QD por grupo — ÍNTIMO
+    (quartos, suíte), MOLHADO (circulação/corredor, banheiros, cozinha, serviço) e SOCIAL
+    (jantar, sala, garagem). A rota vai do QD ao cômodo do grupo mais perto dele e segue de
+    cômodo em cômodo pelo mais perto, sem pular de grupo. Cômodo sem grupo entra no do vizinho.
+    Substitui a busca da árvore (rodada caiu de ~14 min para ~1 min).
+  - FCA FIXO DO PROJETO (Arthur, 11/12/2026, "como você faz na vida real?"): igual ao AVA3
+    entregue — cada circuito usa o FCA do quadro (0,70 padrão; 0,60 banheiro/chuveiro). UM
+    eletroduto por trecho da rota; o traçado NÃO muda FCA nem bitola (vale também para os
+    projetos novos — substitui o "FCA pelo traçado" e os "2 eletrodutos lado a lado"; os dois
+    só voltam com FCA_TRACADO=1). O nº de circuitos por trecho só dimensiona o eletroduto pela
+    taxa de 40 % (AVA3: QD -> circulação 10 circuitos = 1 1/4").
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

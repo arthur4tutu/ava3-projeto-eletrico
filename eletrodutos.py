@@ -664,6 +664,8 @@ def condutos(arestas, circs_hub, circs):
             out += partes(k)
         return out
     saida = []
+    if FCA_FIXO:
+        return [(a, b, sorted(sub(b))) for a, b in arestas]
     for a, b in arestas:
         itens = [set(circs_hub[b])] + [x for k in filhos.get(b, []) for x in partes(k)]
         itens.sort(key=len, reverse=True)
@@ -719,6 +721,11 @@ def arvore_zonas(pos):
     return arestas
 
 
+# FCA FIXO DO PROJETO (Arthur, 11/12/2026, "como você faz na vida real?" -> "FCA fixo do
+# projeto"): igual ao AVA3 entregue — 0,70 padrão e 0,60 nos trechos cheios/banheiros, o do
+# quadro de cargas. UM eletroduto por trecho de rota; o traçado NÃO muda FCA nem bitola.
+FCA_FIXO = os.environ.get("FCA_TRACADO") is None
+
 PORTAS_PLANTA = []          # [(caixa, pontos)] do arco+folha de cada porta (posto no main)
 
 
@@ -748,7 +755,7 @@ def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
         for c in cs:
             pior_c[c] = max(pior_c.get(c, 0), len(cs))
     fora = sobe_luz = sobe = 0
-    for c, n in pior_c.items():
+    for c, n in ([] if FCA_FIXO else pior_c.items()):
         cc = circs[c]
         if bitola_para(cc, fca_de(n)) is None:
             fora += 1
@@ -1011,7 +1018,7 @@ def main():
     # bitola pelo FCA do traçado (CLAUDE.md, sequência de cálculo, passo 4): sobe a bitola
     # até passar; ANTES de desenhar, para os risquinhos já saírem com a bitola certa
     subiu, sem_bitola = {}, []
-    for c, n in sorted(pior.items()):
+    for c, n in ([] if FCA_FIXO else sorted(pior.items())):
         b = bitola_para(circs[c], fca_de(n))
         if b is None:
             sem_bitola.append(c)
@@ -1155,19 +1162,23 @@ def main():
 
     # 5) FCA pelo traçado e bitola do eletroduto (caderno do Arthur)
     L = ["ELETRODUTOS — FCA pelo traçado e bitola do eletroduto (taxa de 40 %)", "",
-         "Trecho do tronco | circuitos | FCA | área dos cabos (mm²) | eletroduto"]
+         "Trecho do tronco | circuitos | FCA pela Tab. 42 (só informativo com FCA fixo) | área dos cabos (mm²) | eletroduto"]
     for t in azuis:
         cs = no_trecho[t["trecho"]]
         n = len(cs)
         area = sum(len(cl(c)[2]) * AREA_CABO[circs[c]["fio"]] for c in cs)
         el = next((nm for nm, ar in ELETRODUTO if area <= ar), "maior que 2\"")
         L.append(f"  {t['trecho']:<32} {n:>2}   {fca_de(n):.2f}   {area:7.2f}   {el}")
-    L += ["", "Circuito | FCA do quadro | trecho mais cheio | FCA do traçado | conferência"]
+    if FCA_FIXO:
+        L += ["", "FCA FIXO DO PROJETO (decisão do Arthur): cada circuito usa o FCA do quadro de cargas",
+              "(0,70 padrão; 0,60 banheiros/trechos cheios). O nº de circuitos por trecho acima é",
+              "só informativo; a bitola do eletroduto sai da taxa de 40 %."]
+    L += ["", "Circuito | FCA do quadro | trecho mais cheio | FCA usado | conferência"]
     recalc = len(sem_bitola)
     for c in sorted(circs):
         cc = circs[c]
         n = pior.get(c, 1)
-        fca_t = fca_de(n)
+        fca_t = cc["fca"] if FCA_FIXO else fca_de(n)
         ic = I0[cc["fio"]] * fca_t * FCT
         ip_ = cc["W"] / cc["V"]
         ok = ip_ < cc["Id"] < ic

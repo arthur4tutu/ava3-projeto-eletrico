@@ -529,7 +529,10 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     preenchido; legenda "Tomada com interruptor paralelo média, a 1.30m"). Essa tomada
     conta como 1 TUG do quarto (100 W). Só vira paralelo simples se o símbolo (42 cm)
     não couber sem pegar móvel. Se ainda faltar tomada, o interruptor da porta também
-    vira TM-IT1P (se couber); senão fica o aviso.
+    vira TM-IT1P (se couber). Se AINDA faltar: TOMADA MÉDIA (ADCE_TM_2P, 1,30 m) do
+    lado da cama (Arthur, 10/12/2026: "coloca uma média do lado da cama") — acima do
+    criado-mudo, então móvel baixo não atrapalha; armário continua proibido. O texto da
+    potência vai para o lado mais livre (nunca em cima de outro texto). Só então o aviso.
 - DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
   largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites

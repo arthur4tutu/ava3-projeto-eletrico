@@ -27,7 +27,7 @@ import importar_planta as ip
 
 REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
                         "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
-BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1"]
+BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1", "ADCE_TM_2P"]
 ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
 ESC_TOMADA_CM = 81
 H_TEXTO_LUZ_CM = 5.4
@@ -963,6 +963,56 @@ def main():
                         posicoes = posicoes + [None]
                         falt -= 1
                         break
+        if falt > 0 and camas:
+            # ainda falta (decisão do Arthur, 10/12/2026): TOMADA MÉDIA (1,30 m, ADCE_TM_2P)
+            # do lado da cama — fica acima do criado-mudo, então móvel baixo não atrapalha;
+            # armário continua proibido
+            ocupados = [Point(f[1], f[2]) for f in figura if f[0] in ("S", "T")]
+            for cab_p, (ux, uy), larg, sg, dd in [(cb[0], cb[1], cb[2], sg_, d_) for cb in camas
+                                                  for d_ in (0.25, 0.35, 0.45, 0.55, 0.65, 0.75)
+                                                  for sg_ in (1, -1)]:
+                if True:
+                    if falt <= 0:
+                        break
+                    vx, vy = -uy, ux
+                    alvo = Point(cab_p.x + sg * vx * (larg / 2 + dd) * m,
+                                 cab_p.y + sg * vy * (larg / 2 + dd) * m)
+                    sb = borda.project(alvo)
+                    (px, py), (nx, ny) = ponto_e_direcao(g, sb, m)
+                    q = Point(px, py)
+                    if q.distance(alvo) > 0.4 * m or q.distance(tinta) > 0.04 * m:
+                        continue
+                    if any(q.distance(o) < 0.30 * m for o in ocupados):
+                        continue
+                    faixa = LineString([(px + nx * 0.02 * m, py + ny * 0.02 * m),
+                                        (px + nx * 0.30 * m, py + ny * 0.30 * m)]).buffer(0.09 * m, cap_style=2)
+                    if faixa.intersects(sem_camas) or faixa.intersects(linhas_parede) or \
+                            any(no_giro(pt, Point(px + nx * 0.15 * m, py + ny * 0.15 * m), 0.1 * m, m)
+                                for pt in portas):
+                        continue
+                    w_m = pv["tugs"][len(posicoes)]
+                    ms.add_blockref("ADCE_TM_2P", (px, py), dxfattribs={
+                        "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                        "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+                    ponta = 0.278 * ESC_TOMADA_CM * esc
+                    # texto da potência no lado mais livre (nunca em cima de outro texto)
+                    perto_t = [Point(t.dxf.insert.x, t.dxf.insert.y) if not t.dxf.hasattr("align_point")
+                               else Point(t.dxf.align_point.x, t.dxf.align_point.y)
+                               for t in ms.query(f'TEXT[layer=="{LAYER_TEXTO}"]')
+                               if abs(t.dxf.insert.x - px) < m and abs(t.dxf.insert.y - py) < m]
+                    opc = [(px + nx * (ponta + 6 * esc) + ox, py + ny * (ponta + 6 * esc) + oy)
+                           for ox, oy in ((0, 0), (-ny * 0.2 * m, nx * 0.2 * m),
+                                          (ny * 0.2 * m, -nx * 0.2 * m))]
+                    tx, ty = max(opc, key=lambda o: min([Point(o).distance(t) for t in perto_t]
+                                                        or [1e9]))
+                    ms.add_text(f"{w_m}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                        "layer": LAYER_TEXTO}).set_placement(
+                        (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                    n_tom += 1
+                    figura.append(("T", px, py, nx, ny, f"{w_m}w"))
+                    ocupados.append(q)
+                    posicoes = posicoes + [None]
+                    falt -= 1
         aviso = (f"  ! {falt} sem lugar livre (paredes ocupadas por móveis — decidir com o "
                  f"Arthur)" if falt > 0 else "")
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "

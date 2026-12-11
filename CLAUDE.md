@@ -555,6 +555,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   em 127 V com disjuntor de 10 A aguenta 10 × 127 = 1270 W; como I_P < I_D, o circuito
   fica ABAIXO de 1270 W. Passou disso, divide em outro circuito ("passar um pouco não tem
   problema, mas é melhor prevenir" — o programa sempre divide).
+- ELETRODUTO NO JARDIM (Arthur, 11/12/2026, prints do AVA3): na área sem teto o eletroduto
+  passa POR BAIXO DA TERRA = linha AMARELA TRACEJADA (DASHED), em curva (spline), ligando
+  arandelas, balizadores e espetos; dentro de casa continua amarela contínua. Os
+  risquinhos levam o nº do circuito + letra (ex.: "16m", "16l", "16k") e "#2,5" embaixo.
+  O tracejado passa pela CP (caixa de passagem 70x70 no piso) na divisa com a casa.
+  (A azul tracejada reta de 90° continua sendo só a rede externa do condomínio.)
+- TUE CHUVEIRO (Arthur, 11/12/2026): todo banheiro leva chuveiro 5400 W / 220 V
+  (ADCE_TA_2PT, 10 mm², 32 A 2P, curva C) por padrão. Quem decide é o contratante: se ele
+  passar uma lista de TUEs, a lista manda (tirar, trocar potência, acrescentar ar etc.).
 - JARDIM tem comando: 1 interruptor DENTRO de casa, na porta que dá para o jardim, com
   as letras das 3 seções escritas ao lado (ex.: "-3- k,l,m").
 - Etapa 4 (circuitos.py, 11/12/2026): lê o _pontos.dxf (cada ponto guarda no XDATA

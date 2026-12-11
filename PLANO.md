@@ -70,7 +70,7 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 
 ## Pendências / decisões em aberto
 
-- TUEs: regra (ver etapa 1).
+- TUEs: chuveiro 5400 W em todo banheiro por padrão; lista do contratante manda (11/12/2026).
 - Posição do QD: DECIDIDA (11/12/2026) — centro de cargas, parede livre no meio da casa
   (CLAUDE.md, etapa 4).
 - Fotos do caderno (11/12/2026): LIDAS. Regras no CLAUDE.md, seção "Caderno do Arthur";

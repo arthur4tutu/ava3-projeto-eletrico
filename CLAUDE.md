@@ -449,6 +449,51 @@ professor (Ralf Majevski Santos). O que conflita com este arquivo foi descartado
   (68 × 0,94 = 63,9 A). Revisão aplicada em `referencia/AVA3_revisado.dxf`
   (01/11/2026); o original continua intacto.
 
+## Leitura de planta do arquiteto (importar_planta.py, 10/12/2026)
+
+Tecnologia do Arthur + Claude: lê o DXF do arquiteto (SÓ LEITURA, nunca altera o
+arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
+- Paredes pela layer (PAREDE/WALL/ALVENARIA...; ou --layer-paredes). Portas pelos
+  arcos de 55 a 125 cm; janelas pelas layers de esquadria/peitoril.
+- Funciona com parede inclinada e planta aberta. Nome em 2 linhas ("BANHEIRO" /
+  "SUÍTE") vira um nome só. Divisa sem porta segue a LINHA DA PAREDE (da ponta da
+  parede até a parede da frente, até 3,50 m) e só é usada quando separa dois nomes
+  (correção do Arthur: sala/jantar e jantar/cozinha estavam invadindo um ao outro).
+  Também liga ponta a ponta de parede (até 1,20 m), como na porta do banho do
+  AVA3 que não tem arco; o corte mais curto vale primeiro (correção do Arthur:
+  a circulação tinha engolido o banheiro).
+  Só se não houver parede para seguir, corta reto no meio entre os nomes
+  ("dividido sem parede" — conferir com o Arthur).
+- Miolo de parede desenhada só com o contorno não conta como cômodo; perímetro
+  fecha as fendas finas (ponta de parede entrando no cômodo).
+- Testado: casa_media.dxf (14 de 14 cômodos certos) e a planta real do AVA3
+  (10 cômodos, conferidos pelo Arthur em 10/12/2026).
+- Gera a previsão de cargas da NBR 5410 por cômodo (regras deste arquivo).
+- Sempre conferir a figura _planta.png antes de usar os números.
+- Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
+  (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
+  cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,
+  (luz: diagonais de CANTO A CANTO. Cômodo só com paredes retas (retângulo ou L):
+  maior retângulo que cabe nele, igual ao casa.py — na casa média bate com o
+  programa da casa em até 1,5 cm. Cômodo com parede inclinada/chanfro: as 4 paredes
+  principais (a mais comprida de cada lado). Vão de porta e fresta não contam.
+  Face de parede desenhada em outra layer (AVA3: cozinha na TEXTO ELETRICO) é
+  recuperada: linha comprida paralela a uma parede, a 5–30 cm dela.
+  Correção do Arthur (10/12/2026): "os X estão desproporcionais" — a diagonal
+  nunca pode sair do cômodo nem passar por cima de parede.
+  PRECISÃO: cada lado do X é levado para a coordenada EXATA da face da parede no
+  DXF (ou da ponta da parede, no lado aberto); a conferência imprime o lado a lado
+  e só passa com o cruzamento a 0,0 mm da luz. As diagonais ficam no DXF na layer
+  "CONFERENCIA DIAGONAIS" (não imprime) para o Arthur conferir no AutoCAD.
+  Casa média: 16 de 16 luzes a 0,0 mm das do programa da casa (com
+  --duas-luzes SALA COZINHA, que divide ao meio no lado maior).)
+  Garagem é área molhável: 1 TUG de 600 W (decisão do Arthur, 10/12/2026).
+  Vaso sanitário (bloco VASO/BACIA) num espaço sem nome de banheiro = BANHEIRO.
+  a 30 cm dos cantos e fora do giro das portas; banheiro: 1 TUG de 600 W no meio
+  da maior parede livre (conferir se fica junto ao lavatório). Escala dos blocos
+  ajustada pela unidade do desenho (cm: 71,144 e 81).
+- Próxima etapa (3): interruptores ao lado das portas, circuitos e eletrodutos.
+
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 
 As regras acima continuam valendo igual. Só muda a ferramenta:

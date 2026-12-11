@@ -681,6 +681,44 @@ def condutos(arestas, circs_hub, circs):
     return saida
 
 
+def ZONA(nome):
+    n = ip.sem_acento(nome).upper()
+    if any(k in n for k in ("QUARTO", "SUITE", "DORM")):
+        return "intimo"
+    if any(k in n for k in ("BANH", "WC", "LAVABO", "CIRC", "CORRED", "HALL", "COZ", "SERV",
+                            "LAVAND", "COPA")):
+        return "molhado"
+    if any(k in n for k in ("SALA", "JANTAR", "ESTAR", "GARAG", "VARAND", "TV")):
+        return "social"
+    return None
+
+
+def arvore_zonas(pos):
+    """Jeito do Arthur (11/12/2026, desenho à mão): GRUPOS DE CÔMODOS, 1 rota do QD por grupo
+    (íntimo, molhado, social). A rota sai do QD para o cômodo do grupo mais perto dele e segue de
+    cômodo em cômodo pelo mais perto, sem pular para outro grupo. Cômodo sem grupo conhecido
+    entra no grupo do vizinho mais perto."""
+    hubs = [n for n in pos if n != "QD"]
+    zona = {n: ZONA(n) for n in hubs}
+    for n in hubs:
+        if zona[n] is None:
+            outros = [m for m in hubs if zona[m]]
+            zona[n] = zona[min(outros, key=lambda m: math.dist(pos[m], pos[n]))] if outros else "x"
+    arestas = []
+    for z in sorted(set(zona.values()), key=lambda z: min(math.dist(pos["QD"], pos[n])
+                                                         for n in hubs if zona[n] == z)):
+        grupo = [n for n in hubs if zona[n] == z]
+        primeiro = min(grupo, key=lambda n: math.dist(pos["QD"], pos[n]))
+        arestas.append(("QD", primeiro))
+        feitos, resto = [primeiro], [n for n in grupo if n != primeiro]
+        while resto:
+            a, b = min(((a, b) for a in feitos for b in resto), key=lambda ab: math.dist(pos[ab[0]], pos[ab[1]]))
+            arestas.append((a, b))
+            feitos.append(b)
+            resto.remove(b)
+    return arestas
+
+
 PORTAS_PLANTA = []          # [(caixa, pontos)] do arco+folha de cada porta (posto no main)
 
 
@@ -724,7 +762,12 @@ def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
         grau[a] = grau.get(a, 0) + 1
         grau[b] = grau.get(b, 0) + 1
     estouro = sum(max(0, grau.get(h, 0) + bocas_proprias[h] - 8) for h in bocas_proprias)
-    estouro += max(0, grau.get("QD", 0) - nsaidas) * 10
+    # ROTAS do QD (Arthur, 11/12/2026: "com 3 saídas do quadro eu resolvo a casa toda"):
+    # conta os caminhos que saem do QD (eletrodutos lado a lado no mesmo caminho = 1 rota);
+    # as bocas do QD (8) limitam o total de eletrodutos
+    rotas = len({b for a, b in arestas if a == "QD"})
+    estouro += max(0, rotas - nsaidas) * 10
+    estouro += max(0, grau.get("QD", 0) - 8) * 10
     # caminho CURTO (pedido do Arthur): comprimento de cada trecho + meio comprimento de cada
     # eletroduto a mais lado a lado
     comp = sum(math.dist(pos[a], pos[b]) for a, b in arestas)
@@ -739,6 +782,12 @@ def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
     for a, b in arestas:
         if any(d_seg(pos[h], pos[a], pos[b]) < 120 for h in bocas_proprias if h not in (a, b)):
             comp += 300
+    # GRUPOS DE CÔMODOS (jeito do Arthur): cada rota leva um grupo — íntimo (quartos/suíte),
+    # molhado (circulação, banheiros, cozinha, serviço) e social (jantar, sala, garagem).
+    # Trecho ligando dois grupos diferentes conta 2 m a mais.
+    for a, b in arestas:
+        if a != "QD" and ZONA(a) and ZONA(b) and ZONA(a) != ZONA(b):
+            comp += 200
     # pensado desde o início: trecho cuja linha reta passa por cima de porta conta 3 m a mais
     # por porta (o desenho teria de dar a volta ou cruzaria o arco); com 2 eletrodutos, x2
     for a, b, _ in cds:
@@ -904,7 +953,7 @@ def main():
             s.add(jardim[0]["circ"])
         return s
     circs_hub = {n: circs_comodo(n) for n in hubs}
-    n_saidas = int(os.environ.get("SAIDAS_QD", len(f._portas(qd))))
+    n_saidas = int(os.environ.get("ROTAS_QD", 3))     # Arthur: 3 rotas resolvem a casa
     arvore = arvore_setores(qd, {n: b["ins"] for n, b in hubs.items()}, circs_hub, n_saidas, circs)
     pos = {"QD": qd["ins"], **{n: b["ins"] for n, b in hubs.items()}}
     def bocas_de(n):
@@ -912,36 +961,23 @@ def main():
         n_t = sum(1 for q in pts_ if q["tipo"] == "T" and q["b"]["nome"] != "ADCE_TA_2PT")
         return len(pts_) - n_t // 2          # até metade das tomadas pode sair da vizinha
     bocas_proprias = {n: bocas_de(n) for n in hubs}
-    import random
-    rnd = random.Random(7)
     melhor = None
     entradas = [entrada_jardim]
     if jardim:
         entradas = sorted(hubs, key=lambda n: min(math.dist(hubs[n]["ins"], j["p"]) for j in jardim))[:3]
+    arvore = arvore_zonas(pos)
     for ent in entradas:
         ch = {n: set(v) for n, v in circs_hub.items()}
         if jardim:
             for n in ch:
                 ch[n].discard(jardim[0]["circ"])
             ch[ent].add(jardim[0]["circ"])
-        partidas = [arvore]
-        for _ in range(40):          # partidas aleatórias: cada luminária liga num nó já posto
-            ordem = list(hubs)
-            rnd.shuffle(ordem)
-            feitos, a = ["QD"], []
-            for h in ordem:
-                perto = sorted(feitos, key=lambda x: math.dist(pos[x], pos[h]))[:3]
-                pai = rnd.choice(perto)
-                a.append((pai, h))
-                feitos.append(h)
-            partidas.append(a)
         bp = dict(bocas_proprias)
         if jardim:
             bp[ent] += 1                 # a saída do tracejado do jardim também é uma boca
-        for a in partidas:
-            arv, nota = melhorar_arvore(a, pos, ch, circs, bp, n_saidas)
-            if melhor is None or nota < melhor[1]:
-                melhor = (arv, nota, ent, ch)
+        nota = chave_arvore(arvore, pos, ch, circs, bp, n_saidas)
+        if melhor is None or nota < melhor[1]:
+            melhor = (arvore, nota, ent, ch)
     arvore, nota, entrada_jardim, circs_hub = melhor
     if os.environ.get("TESTE_ARVORE"):
         pai = {b: a for a, b in arvore}

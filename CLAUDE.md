@@ -456,11 +456,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
 - Paredes pela layer (PAREDE/WALL/ALVENARIA...; ou --layer-paredes). Portas pelos
   arcos de 55 a 125 cm; janelas pelas layers de esquadria/peitoril.
 - Funciona com parede inclinada e planta aberta. Nome em 2 linhas ("BANHEIRO" /
-  "SUÍTE") vira um nome só. Vão sem porta até 1,20 m só vira divisa quando separa
-  dois nomes; espaço aberto que continua com vários nomes é cortado reto no meio
-  entre os nomes (marcado "dividido sem parede" — conferir com o Arthur).
+  "SUÍTE") vira um nome só. Divisa sem porta segue a LINHA DA PAREDE (da ponta da
+  parede até a parede da frente, até 3,50 m) e só é usada quando separa dois nomes
+  (correção do Arthur: sala/jantar e jantar/cozinha estavam invadindo um ao outro).
+  Só se não houver parede para seguir, corta reto no meio entre os nomes
+  ("dividido sem parede" — conferir com o Arthur).
+- Miolo de parede desenhada só com o contorno não conta como cômodo; perímetro
+  fecha as fendas finas (ponta de parede entrando no cômodo).
 - Testado: casa_media.dxf (14 de 14 cômodos certos) e a planta real do AVA3
-  (10 cômodos; banho/circulação e cozinha/jantar/sala divididos por estimativa).
+  (10 cômodos, conferidos pelo Arthur em 10/12/2026).
 - Gera a previsão de cargas da NBR 5410 por cômodo (regras deste arquivo).
 - Sempre conferir a figura _planta.png antes de usar os números.
 - Próxima etapa: pôr os pontos elétricos em cima da planta do próprio arquiteto.

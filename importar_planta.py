@@ -46,7 +46,7 @@ COMODOS_CONHECIDOS = (
     "GOURMET", "LAZER", "ESCADA", "TERRACO", "ENTRADA", "VESTIBULO",
 )
 
-ABERTURA_SEM_PORTA_MAX = 1.20   # m: vão sem porta até isso vira divisa entre cômodos
+ABERTURA_SEM_PORTA_MAX = 3.50   # m: vão sem porta até isso pode virar divisa (só entre nomes diferentes)
 AREA_MIN_COMODO = 1.0           # m²: espaço menor que isso não é cômodo
 ESPESSURA_MAX_PAREDE = 0.40     # m
 
@@ -209,7 +209,13 @@ def montar(caminho, janela=None, layer_paredes=None):
             continue
         if 2 * g.area / g.length <= esp_max:      # tira de parede, não é cômodo
             continue
-        livres.append(g.buffer(tol, join_style=2))   # volta à face da parede
+        # tira as "tripas" finas (o miolo de uma parede desenhada só com o contorno, que
+        # escapa por uma ponta aberta e gruda no cômodo)
+        r = 0.6 * esp_max / 2
+        aberto = g.buffer(-r, join_style=2).buffer(r, join_style=2)
+        for q in getattr(aberto, "geoms", [aberto]):
+            if q.geom_type == "Polygon" and q.area / m ** 2 >= AREA_MIN_COMODO:
+                livres.append(q.buffer(tol, join_style=2))   # volta à face da parede
 
     # 6) nome de cada cômodo: texto do arquiteto dentro do espaço
     nomes = _juntar_linhas([t for t in textos
@@ -260,7 +266,9 @@ def montar(caminho, janela=None, layer_paredes=None):
             "nome": nome,
             "poligono": [M(x, y) for x, y in coords],
             "area_m2": round(g.area / m ** 2, 2),
-            "perimetro_m": round(g.length / m, 2),
+            # perímetro "de parede": fecha as fendas finas (ponta de parede entrando no cômodo)
+            "perimetro_m": round(g.buffer(0.3 * m, join_style=2).buffer(-0.3 * m, join_style=2)
+                                 .length / m, 2),
             "rotulo": M(*c["rotulo"]) if c.get("rotulo") else M(g.representative_point().x,
                                                                   g.representative_point().y),
             "dividido_sem_parede": bool(c.get("dividido")),
@@ -275,7 +283,8 @@ def montar(caminho, janela=None, layer_paredes=None):
                     "largura": round(p["largura"], 2)} for p in portas],
         "janelas_trechos": len(linhas_janela),
     }
-    resultado["passagens_sem_porta"] = [[M(*l.coords[0]), M(*l.coords[1])] for l in passagens]
+    resultado["divisas_sem_porta"] = [[M(*l.coords[0]), M(*l.coords[-1])] for l in USADOS
+                                      if l.geom_type == "LineString" and not l.is_empty]
     return resultado, (doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin, passagens)
 
 
@@ -331,6 +340,9 @@ def _juntar_linhas(textos):
     return out
 
 
+USADOS = []   # passagens que viraram divisa (para a figura)
+
+
 def _cortar_passagens(p, nomes, passagens, m):
     """Usa as passagens sem porta só onde elas separam nomes diferentes."""
     pecas = [(p, nomes)]
@@ -347,6 +359,7 @@ def _cortar_passagens(p, nomes, passagens, m):
             if len(partes) >= 2 and all(g for _, g in grupos) \
                     and sum(len(g) for _, g in grupos) == len(nms):
                 novas += [(q.buffer(0.005 * m, join_style=2), g) for q, g in grupos]
+                USADOS.append(corte.intersection(peca))
             else:
                 novas.append((peca, nms))
         pecas = novas
@@ -440,7 +453,7 @@ def desenhar(resultado, extra, destino):
     for p in resultado["portas"]:
         ax.plot([p["dobradica"][0], p["ponta_fechada"][0]], [p["dobradica"][1], p["ponta_fechada"][1]],
                 "r", lw=2)
-    for a, b in resultado.get("passagens_sem_porta", []):
+    for a, b in resultado.get("divisas_sem_porta", []):
         ax.plot([a[0], b[0]], [a[1], b[1]], "g--", lw=1.5)
     ax.set_aspect("equal")
     ax.set_title(f'{resultado["origem_dxf"]} — {len(resultado["comodos"])} cômodos, '

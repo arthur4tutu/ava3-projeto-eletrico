@@ -417,6 +417,11 @@ def main():
     carga = fases(circuitos)
     letras(circuitos, pts)
     escrever(doc, pts, circuitos, m)
+    # cada ponto guarda o seu circuito/letra (o eletrodutos.py lê isso) e o quadro vai num
+    # JSON ao lado (tensão, fio, FCA adotado de cada circuito)
+    for p in pts:
+        info = {k: v for k, v in p.items() if k not in ("ref", "x", "y", "rot")}
+        p["ref"].set_xdata(APP, [(1000, json.dumps(info, ensure_ascii=False))])
 
     xs = [p["x"] for p in pts]
     ys = [p["y"] for p in pts]
@@ -449,6 +454,9 @@ def main():
                         f"{c['Ip']:.2f}", c["fio"], c["fca"], FCT, f"{c['Ic']:.2f}", c["Id"],
                         c["curva"], c["fase"]])
     memorial(circuitos, carga, base + "_memorial.txt")
+    json.dump([{k: c[k] for k in ("n", "tipo", "comodos", "V", "W", "fio", "fca", "Id", "curva", "fase")}
+               for c in circuitos], open(base + "_circuitos.json", "w", encoding="utf-8"),
+              ensure_ascii=False, indent=1)
     try:
         from pontos_na_planta import _png_cad
         _png_cad(base + "_circuitos.dxf", base + "_circuitos.png",

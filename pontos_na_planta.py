@@ -1474,14 +1474,17 @@ def quadro_distribuicao(pesos, comodos, portas, tinta, tinta_janelas, moveis_tud
         return None
     _, nome_c, px, py, nx, ny = melhor
     sc = ESC_QD_CM * esc
-    # no bloco do Arthur a face da parede é a linha de cima (y = 0,05) e a caixa desce
-    # para -y: o -y local aponta para dentro do cômodo
-    ins = (px + nx * 0.05 * sc, py + ny * 0.05 * sc)
+    # QD EMBUTIDO (como no projeto_eletrico.py antigo, ROT_QD): no bloco do Arthur a linha de
+    # cima (y = 0,05, a aba) é a face da parede e o +y local aponta para DENTRO do cômodo;
+    # o corpo da caixa (y < 0,05) fica dentro da parede
+    ins = (px - nx * 0.05 * sc, py - ny * 0.05 * sc)
+    if "QUADROS_E_CAIXAS" not in ms.doc.layers:
+        ms.doc.layers.add("QUADROS_E_CAIXAS", color=4)
     _r = ms.add_blockref("Adce_QDG-E", ins, dxfattribs={
-        "layer": LAYER_PONTOS, "xscale": sc, "yscale": sc, "zscale": sc,
-        "rotation": math.degrees(math.atan2(ny, nx)) + 90})
+        "layer": "QUADROS_E_CAIXAS", "xscale": sc, "yscale": sc, "zscale": sc,
+        "rotation": math.degrees(math.atan2(ny, nx)) - 90})
     marca(_r, tipo="qd", comodo=nome_c, W=0)
-    tx, ty = px + nx * 0.30 * m, py + ny * 0.30 * m
+    tx, ty = px + nx * 0.22 * m, py + ny * 0.22 * m
     ms.add_text("QD", height=H_ROTULO_TUE_CM * esc, dxfattribs={"layer": LAYER_TEXTO}) \
         .set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
     figura.append(("Q", px, py, nx, ny, "QD"))

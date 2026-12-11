@@ -607,7 +607,22 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - Teste sem a parte elétrica do Arthur: `python3 tirar_eletrica.py
     referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf /tmp/AVA3_arquiteto.dxf` e rodar as etapas
     nessa cópia. AVA3: 17 circuitos, 27.510 W (A 8940 / B 9445 / C 9125).
-- Próxima etapa: eletrodutos (saindo do QD).
+- Etapa 6 (eletrodutos.py, 11/12/2026, 1ª versão): lê o _circuitos.dxf (circuitos.py agora grava
+  circ/letra no XDATA de cada ponto e o quadro em _circuitos.json) e grava _eletrodutos.dxf/.png/.txt.
+  - QD EMBUTIDO: corpo do bloco dentro da parede, aba na face, saídas para o cômodo.
+  - Tronco azul em SETORES: os cômodos são repartidos pelas saídas do QD (até 5, as do bloco);
+    cada setor encadeia as luminárias pela árvore mais curta. A repartição escolhida é a que
+    (1) não pede bitola fora da tabela, (2) sobe menos bitolas, (3) tem o trecho menos cheio.
+  - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
+    tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
+  - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).
+  - FCA de cada circuito = trecho mais cheio por onde passa; se I_P < I_D < I_C não fecha, a
+    bitola sobe sozinha (só até 10 mm², a tabela daqui) — aí o quadro/memorial têm de ser refeitos.
+  - Eletroduto de cada trecho do tronco pela taxa de 40 % (tabela do caderno).
+  - Rótulos de ponto (e nomes de cômodo) cortados por eletroduto andam para o lugar livre mais perto.
+  - AVA3 (teste): 9 troncos, 49 ramais, 11 tracejados; FCA 0,54–0,80; 2 iluminações subiram para
+    2,5 mm²; nenhuma bola acima de 8 bocas. Ainda sobram 16 conflitos (eletroduto x eletroduto,
+    eletroduto x porta, rótulos de TUE/jardim) — próxima rodada.
 - POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
   que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
   - Achar o centro de cargas: média das posições de todos os pontos ponderada pela

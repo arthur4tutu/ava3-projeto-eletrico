@@ -88,3 +88,10 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
   A planta do arquiteto nunca é alterada (sempre cópia).
 - Não fazer merge: o Arthur faz. Commits com o nome dele (arthur4tutu).
 - Conferir tudo visualmente (zoom no PNG) antes de entregar; precisão milimétrica.
+
+## Etapa 6 — eletrodutos (11/12/2026, 1ª versão, aguardando o Arthur)
+- `eletrodutos.py`: tronco azul por setores a partir do QD, ramais amarelos, jardim tracejado,
+  risquinhos, FCA pelo traçado com subida automática de bitola, eletroduto pela taxa de 40 %.
+- Pendências: 16 conflitos de traçado no AVA3; refazer quadro/memorial com as bitolas novas;
+  CP 70x70 na divisa do jardim; conferir com o Arthur se aceita subir a bitola da iluminação
+  (FCA pelo traçado) ou prefere outra divisão dos troncos.

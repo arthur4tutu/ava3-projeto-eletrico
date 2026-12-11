@@ -27,7 +27,7 @@ import importar_planta as ip
 
 REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
                         "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
-BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1"]
+BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1"]
 ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
 ESC_TOMADA_CM = 81
 H_TEXTO_LUZ_CM = 5.4
@@ -635,6 +635,17 @@ def main():
         h = bp.add_hatch(color=256)
         h.paths.add_edge_path().add_arc((cx0, cy0), r0, 0, 360)
     _blocos_jardim(doc)
+    if "ADCE_TM-IT1P" not in doc.blocks and "ADCE_TM-IT1" in doc.blocks:
+        # tomada média com interruptor PARALELO = o ADCE_TM-IT1 do Arthur com o círculo
+        # do interruptor preenchido (mesma regra do ADCE_INTP1)
+        bp = doc.blocks.new("ADCE_TM-IT1P")
+        for e in doc.blocks["ADCE_TM-IT1"]:
+            if e.dxftype() == "ATTDEF":
+                continue
+            bp.add_entity(e.copy())
+            if e.dxftype() == "CIRCLE":
+                h = bp.add_hatch(color=256)
+                h.paths.add_edge_path().add_arc(e.dxf.center, e.dxf.radius, 0, 360)
     for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152), (LAYER_DIAGONAIS, 30),
                       (LAYER_EXTERNOS, 6)):
         if nome not in doc.layers:
@@ -701,6 +712,8 @@ def main():
         ents = entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
         nome_s = ip.sem_acento(c["nome_final"] or "")
         cab = None
+        cab_combo = False
+        refs_int = []
         camas = []
         if any(k in nome_s for k in CIRCULACAO) and len(ents) >= 2:
             # passagem: liga numa ponta e desliga na outra (three-way nas 2 entradas mais longe)
@@ -739,13 +752,34 @@ def main():
             if any(k in nome_s for k in QUARTOS) and not any(k in nome_s for k in ("BANH", "WC")):
                 # quarto: three-way porta + cabeceira (CLAUDE.md). A cama é deduzida.
                 ass_c = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_tudo)
+
+                def ass_combo(p_, n_, _a=ass_c):
+                    # tomada + interruptor paralelo (ADCE_TM-IT1P, decisão do Arthur): o
+                    # símbolo vai até 42 cm da parede e não pode cair em cima de móvel/parede
+                    r_ = _a(p_, n_)
+                    if r_ is None:
+                        return None
+                    (qx, qy), (ux_, uy_) = r_
+                    faixa = LineString([(qx + ux_ * 0.02 * m, qy + uy_ * 0.02 * m),
+                                        (qx + ux_ * 0.43 * m, qy + uy_ * 0.43 * m)]).buffer(0.09 * m, cap_style=2)
+                    if faixa.intersects(moveis_tudo) or faixa.intersects(linhas_parede):
+                        return None
+                    return r_
                 camas = camas_desenhadas(g, moveis, tinta, m)
-                cab = interruptor_da_cama(g, camas, escolha[0][1], ass_c, m) if camas else None
+                cab_combo = True
+                cab = interruptor_da_cama(g, camas, escolha[0][1], ass_combo, m) if camas else None
+                if cab is None and camas:
+                    cab_combo = False
+                    cab = interruptor_da_cama(g, camas, escolha[0][1], ass_c, m)
                 if cab is not None:
                     print(f"  {c['nome_final']}: cabeceira lida da cama desenhada "
                           f"({len(camas)} cama(s))")
                 else:
-                    cab, _ = cabeceira(g, escolha, tinta, tinta_janelas, ass_c, m)
+                    cab_combo = True
+                    cab, _ = cabeceira(g, escolha, tinta, tinta_janelas, ass_combo, m)
+                    if cab is None:
+                        cab_combo = False
+                        cab, _ = cabeceira(g, escolha, tinta, tinta_janelas, ass_c, m)
                 if cab is not None:
                     bloco = "ADCE_INTP1"
                 else:
@@ -808,6 +842,7 @@ def main():
                     fila.append(reserva.pop(0))
                 continue
             (px, py), (nx, ny) = lugar
+            refs_int.append((bloco, px, py, nx, ny))
             ms.add_blockref(bloco, (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                 "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
@@ -815,10 +850,22 @@ def main():
             n_int += 1
         if cab is not None and bloco == "ADCE_INTP1" and n_int:
             (px, py), (nx, ny) = cab
-            ms.add_blockref("ADCE_INTP1", (px, py), dxfattribs={
+            ms.add_blockref("ADCE_TM-IT1P" if cab_combo else "ADCE_INTP1", (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                 "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
-            figura.append(("S", px, py, nx, ny, True))
+            if cab_combo:
+                # a tomada da cabeceira conta como a 1ª TUG do quarto (100 W)
+                w_cab = pv["tugs"][0] if pv["tugs"] else 100
+                pv = dict(pv, tugs=pv["tugs"][1:])
+                tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
+                ms.add_text(f"{w_cab}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                    "layer": LAYER_TEXTO}).set_placement(
+                    (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                n_tom += 1
+                figura.append(("T", px, py, nx, ny, f"{w_cab}w"))
+                figura.append(("S", px + nx * 0.29 * m, py + ny * 0.29 * m, nx, ny, True))
+            else:
+                figura.append(("S", px, py, nx, ny, True))
             n_int += 1
         total_int[0] += n_int
         if not escolha:
@@ -891,6 +938,31 @@ def main():
             n_tom += 1
             figura.append(("T", px, py, nx, ny, f"{w}w"))
         falt = len(pv["tugs"]) - len(posicoes)
+        if falt > 0 and any(k in nome_s for k in QUARTOS):
+            # quarto sem parede livre (decisão do Arthur): a tomada que falta vira tomada
+            # com interruptor paralelo no interruptor da PORTA (ADCE_TM-IT1P)
+            for bl, px, py, nx, ny in refs_int:
+                if falt <= 0 or bl != "ADCE_INTP1":
+                    continue
+                faixa = LineString([(px + nx * 0.02 * m, py + ny * 0.02 * m),
+                                    (px + nx * 0.43 * m, py + ny * 0.43 * m)]).buffer(0.09 * m, cap_style=2)
+                if faixa.intersects(moveis_tudo) or faixa.intersects(linhas_parede) or \
+                        any(no_giro(pt, Point(px + nx * 0.3 * m, py + ny * 0.3 * m), 0.1 * m, m)
+                            for pt in portas):
+                    continue
+                for e in ms.query('INSERT[name=="ADCE_INTP1"]'):
+                    if abs(e.dxf.insert.x - px) < 1e-6 and abs(e.dxf.insert.y - py) < 1e-6:
+                        e.dxf.name = "ADCE_TM-IT1P"
+                        w_p = pv["tugs"][len(posicoes)]
+                        tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
+                        ms.add_text(f"{w_p}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                            "layer": LAYER_TEXTO}).set_placement(
+                            (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                        n_tom += 1
+                        figura.append(("T", px, py, nx, ny, f"{w_p}w"))
+                        posicoes = posicoes + [None]
+                        falt -= 1
+                        break
         aviso = (f"  ! {falt} sem lugar livre (paredes ocupadas por móveis — decidir com o "
                  f"Arthur)" if falt > 0 else "")
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "

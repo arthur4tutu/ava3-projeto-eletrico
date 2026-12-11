@@ -524,6 +524,12 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     móvel. A área do armário inteiro conta (não só as linhas dos cabides). Em quarto com
     cama, as 1ªs tomadas vão ao lado da cama (criado-mudo). Cômodo sem parede livre: o
     programa avisa "sem lugar livre" e o Arthur decide (não força tomada no móvel).
+  - CABECEIRA = TOMADA COM INTERRUPTOR PARALELO (escolha do Arthur, 10/12/2026): o 2º
+    interruptor do quarto é o bloco ADCE_TM-IT1P (o ADCE_TM-IT1 dele com o círculo
+    preenchido; legenda "Tomada com interruptor paralelo média, a 1.30m"). Essa tomada
+    conta como 1 TUG do quarto (100 W). Só vira paralelo simples se o símbolo (42 cm)
+    não couber sem pegar móvel. Se ainda faltar tomada, o interruptor da porta também
+    vira TM-IT1P (se couber); senão fica o aviso.
 - DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
   largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites

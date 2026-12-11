@@ -108,7 +108,7 @@ def ler(caminho, janela=None, layer_paredes=None):
     def dentro(x, y):
         return janela is None or (janela[0] <= x <= janela[2] and janela[1] <= y <= janela[3])
 
-    paredes, janelas, portas, textos, batentes = [], [], [], [], []
+    paredes, janelas, portas, textos, batentes, vasos = [], [], [], [], [], []
     for e in ms:
         lay = e.dxf.layer
         t = e.dxftype()
@@ -116,6 +116,18 @@ def ler(caminho, janela=None, layer_paredes=None):
             eh_parede = lay in layer_paredes
         else:
             eh_parede = layer_tem(lay, CHAVES_PAREDE)
+        if t == "INSERT" and any(k in sem_acento(lay + " " + e.dxf.name)
+                                 for k in ("VASO", "BACIA", "SANITARIO")):
+            try:
+                from ezdxf import bbox as ezbbox
+                bb = ezbbox.extents([e])
+                if bb.has_data:
+                    cx, cy = (bb.extmin.x + bb.extmax.x) / 2, (bb.extmin.y + bb.extmax.y) / 2
+                    if dentro(cx, cy) and any(k in sem_acento(e.dxf.name) for k in ("VASO", "BACIA")):
+                        vasos.append((cx, cy))
+            except Exception:
+                pass
+            continue
         if t in ("TEXT", "MTEXT"):
             p = e.dxf.insert
             alt = e.dxf.get("char_height" if t == "MTEXT" else "height", 1.0)
@@ -141,11 +153,11 @@ def ler(caminho, janela=None, layer_paredes=None):
                 for a, b in segmentos(e):
                     if dentro(*a) or dentro(*b):
                         batentes.append((a, b))
-    return doc, paredes, janelas, portas, textos, batentes
+    return doc, paredes, janelas, portas, textos, batentes, vasos
 
 
 def montar(caminho, janela=None, layer_paredes=None):
-    doc, paredes, janelas, arcos, textos, batentes = ler(caminho, janela, layer_paredes)
+    doc, paredes, janelas, arcos, textos, batentes, vasos = ler(caminho, janela, layer_paredes)
     if not paredes:
         sys.exit("Nenhuma parede encontrada. Use --layer-paredes com o nome da layer das paredes.")
 
@@ -228,6 +240,14 @@ def montar(caminho, janela=None, layer_paredes=None):
     borda = casca.exterior.buffer(tol * 2)
     for p in livres:
         dentro = [(s, x, y) for s, x, y in nomes if p.contains(Point(x, y))]
+        # vaso sanitário num canto sem nome de banheiro = banheiro que o arquiteto não
+        # escreveu (ex.: banheiro da suíte do AVA3)
+        for vx, vy in vasos:
+            if not p.contains(Point(vx, vy)):
+                continue
+            perto = min(dentro, key=lambda t: math.hypot(t[1] - vx, t[2] - vy), default=None)
+            if perto is None or not any(k in sem_acento(perto[0]) for k in ("BANH", "WC", "LAVABO", "BWC")):
+                dentro.append(("BANHEIRO", vx, vy))
         if not dentro:
             if p.intersects(borda):
                 continue      # sobra entre a casa e o contorno (lado de fora), não é cômodo
@@ -305,6 +325,12 @@ def previsao(nome, area, perim):
         qt = math.ceil(perim / 3.5)
         tugs = [600] * min(3, qt) + [100] * max(0, qt - 3)
         obs = "1 TUG a cada 3,5 m de perímetro; 3 primeiras de 600 W"
+    elif "GARAGEM" in n:
+        # garagem é área molhável (lavar carro): pelo menos 1 TUG de 600 W
+        # (decisão do Arthur, 10/12/2026)
+        qt = math.ceil(perim / 5)
+        tugs = [600] + [100] * (qt - 1)
+        obs = "1 TUG a cada 5 m; garagem é área molhável: 1 de 600 W"
     elif any(k in n for k in ("VARANDA", "SACADA")):
         tugs = [100]
         obs = "varanda: no mínimo 1 TUG"

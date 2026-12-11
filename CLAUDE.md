@@ -473,6 +473,11 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,
+  (luz: diagonais entre as 4 paredes PRINCIPAIS = a linha mais comprida de cada
+  lado; vão de porta, fresta e ponta de parede não contam. Conferido contra as luzes
+  que o Arthur pôs à mão no AVA3: 2 a 13 cm na maioria dos cômodos)
+  Garagem é área molhável: 1 TUG de 600 W (decisão do Arthur, 10/12/2026).
+  Vaso sanitário (bloco VASO/BACIA) num espaço sem nome de banheiro = BANHEIRO.
   a 30 cm dos cantos e fora do giro das portas; banheiro: 1 TUG de 600 W no meio
   da maior parede livre (conferir se fica junto ao lavatório). Escala dos blocos
   ajustada pela unidade do desenho (cm: 71,144 e 81).

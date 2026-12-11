@@ -20,7 +20,7 @@ import math
 import os
 
 import ezdxf
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point
 
 import importar_planta as ip
 
@@ -37,29 +37,38 @@ FOLGA_CANTO_CM = 30          # tomada longe do canto
 FOLGA_PORTA_CM = 15          # além da abertura da porta
 
 
-def centro_luz(g):
-    """Cruzamento das diagonais do cômodo (face interna). Cômodo que não é retângulo:
-    usa o maior retângulo que cabe dentro dele (retângulo principal)."""
+def faces_principais(g, m=100.0):
+    """As 4 paredes principais do cômodo (face interna): em cada lado (esquerda, direita,
+    baixo, cima), a linha reta onde a parede é MAIS COMPRIDA. Assim o vão da porta, a
+    fresta da janela e a ponta de parede (trechos curtos) não puxam a diagonal."""
+    tol = 0.02 * m
+    vert, horiz = {}, {}
+    cs = list(g.exterior.coords)
+    for (x1, y1), (x2, y2) in zip(cs, cs[1:]):
+        if abs(x1 - x2) <= tol and abs(y1 - y2) > tol:
+            k = round((x1 + x2) / 2 / tol)
+            vert[k] = vert.get(k, 0) + abs(y2 - y1)
+        elif abs(y1 - y2) <= tol and abs(x1 - x2) > tol:
+            k = round((y1 + y2) / 2 / tol)
+            horiz[k] = horiz.get(k, 0) + abs(x2 - x1)
     x0, y0, x1, y1 = g.bounds
-    if g.area / ((x1 - x0) * (y1 - y0)) >= 0.85:
-        return (x0 + x1) / 2, (y0 + y1) / 2
-    xs = sorted({round(c[0], 0) for c in g.exterior.coords})
-    ys = sorted({round(c[1], 0) for c in g.exterior.coords})
-    dentro = g.buffer(0.5)
-    melhor = None
-    for i, a in enumerate(xs):
-        for b in xs[i + 1:]:
-            for j, c in enumerate(ys):
-                for d in ys[j + 1:]:
-                    ar = (b - a) * (d - c)
-                    if melhor and ar <= melhor[0]:
-                        continue
-                    if dentro.contains(box(a, c, b, d)):
-                        melhor = (ar, (a + b) / 2, (c + d) / 2)
-    if melhor is None:
-        p = g.representative_point()
-        return p.x, p.y
-    return melhor[1], melhor[2]
+    xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+
+    def melhor(d, menor):
+        lado = {k: v for k, v in d.items() if (k * tol < (xm if d is vert else ym)) == menor}
+        return max(lado, key=lado.get) * tol if lado else None
+    esq, dir_ = melhor(vert, True), melhor(vert, False)
+    baixo, cima = melhor(horiz, True), melhor(horiz, False)
+    return (esq if esq is not None else x0, baixo if baixo is not None else y0,
+            dir_ if dir_ is not None else x1, cima if cima is not None else y1)
+
+
+def centro_luz(g, m=100.0):
+    """Macete do Arthur: cruzamento das diagonais do cômodo, de face interna a face
+    interna das paredes principais (o retângulo principal, se o cômodo for em L ou tiver
+    parede inclinada)."""
+    x0, y0, x1, y1 = faces_principais(g, m)
+    return (x0 + x1) / 2, (y0 + y1) / 2
 
 
 def trechos_livres(g, tinta, portas, m):
@@ -159,7 +168,7 @@ def main():
             print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
             continue
         # luminária
-        cx, cy = centro_luz(g)
+        cx, cy = centro_luz(g, m)
         ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
             "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
             "zscale": ESC_LUZ_CM * esc})

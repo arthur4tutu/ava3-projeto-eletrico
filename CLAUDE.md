@@ -616,9 +616,13 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     ordem: bitola fora da tabela; bola > 8 bocas; ILUMINAÇÃO subindo de 1,5; outras bitolas
     subindo; trecho mais cheio; comprimento. Todo trecho que leva circuito de iluminação em
     1,5 mm² precisa ter no máximo 4 circuitos (17,5 x 0,65 x 0,94 = 10,69 A > 10 A).
-  - AVA3 com 5 saídas: o melhor possível deixa 1 iluminação (circuito 2, íntima) em 2,5 mm²;
-    com 6 saídas no QD ficam todas em 1,5 (SAIDAS_QD=6 só para teste: o bloco ainda não tem a
-    6ª boca — decisão do Arthur pendente).
+  - QD com 6 SAÍDAS (Arthur, 11/12/2026, escolheu "1.5"): 4 na face + 2 nas pontas. Com 5 o
+    AVA3 deixava a iluminação íntima em 2,5; com 6 toda iluminação fica em 1,5 mm² e nenhum
+    trecho passa de 4 circuitos.
+  - Bola com mais de 8 bocas e sem 2ª luminária (cozinha do AVA3: 8 pontos + tronco): uma
+    tomada sai da TOMADA VIZINHA do mesmo cômodo, pelo canto da base do triângulo (ponto
+    diferente da ponta); o ramal da tomada que alimenta leva também o circuito da outra.
+  - A saída do tracejado do jardim conta como boca e usa uma boca livre.
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

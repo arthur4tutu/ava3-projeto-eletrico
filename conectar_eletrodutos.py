@@ -397,7 +397,7 @@ def _rot_dir(b, dx, dy):
     return (dx * c - dy * s, dx * s + dy * c)
 
 
-def portas(doc, b):
+def portas(doc, b, n_face=3):
     """Entradas REAIS de eletroduto do símbolo: lista de (ponto, direção de saída).
 
     - luminária / caixa de passagem no teto: 8 bocas fixas, como a caixa octogonal real —
@@ -427,7 +427,8 @@ def portas(doc, b):
             x0, x1 = min(corpo), max(corpo)
         ym = (y0 + y1) / 2
         L = x1 - x0
-        face = [(mundo(b, x0 + L * f, y1), _rot_dir(b, 0, 1)) for f in (0.2, 0.5, 0.8)]
+        fr = (0.2, 0.5, 0.8) if n_face == 3 else tuple((k + 0.5) / n_face for k in range(n_face))
+        face = [(mundo(b, x0 + L * f, y1), _rot_dir(b, 0, 1)) for f in fr]
         pontas_ = [(mundo(b, x1, ym), _rot_dir(b, 1, 0)), (mundo(b, x0, ym), _rot_dir(b, -1, 0))]
         return face + pontas_
     if nome in ("ADCE_INTS1", "ADCE_INTP1"):

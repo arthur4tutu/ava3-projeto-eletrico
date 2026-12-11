@@ -88,6 +88,23 @@ class FiacaoPlanta(Fiacao):
         tudo = unary_union([g for _, g in comodos]).bounds
         self.casa = (tudo[0] - 50, tudo[1] - 50, tudo[2] + 50, tudo[3] + 50)
 
+    def _portas(self, b):
+        # QD da ferramenta: 4 saídas na face + 2 nas pontas = 6 (Arthur, 11/12/2026: escolheu
+        # 6 saídas para a iluminação toda ficar em 1,5 mm²)
+        if "portas" not in b:
+            if b["nome"].upper() == "ADCE_QDG-E":
+                b["portas"] = fz.portas(self.doc, b, n_face=4)
+            elif b.get("alimenta"):
+                # tomada que alimenta a vizinha: além da ponta, os 2 "ombros" do triângulo
+                # (cantos da base), saindo de lado, ao longo da parede — pontos diferentes
+                from conectar_eletrodutos import _rot_dir, mundo
+                b["portas"] = fz.portas(self.doc, b) + [
+                    (mundo(b, 0.121, 0.108), _rot_dir(b, 0, 1)),
+                    (mundo(b, 0.121, -0.108), _rot_dir(b, 0, -1))]
+            else:
+                b["portas"] = fz.portas(self.doc, b)
+        return b["portas"]
+
     def comodo_de(self, p):
         q = Point(p)
         for nome, g in self.comodos:
@@ -163,8 +180,24 @@ class FiacaoPlanta(Fiacao):
             lst = caixas[id(hub)][1]
             while len(lst) + bocas_tronco[nome] > 8:
                 if not secs:
-                    avisos.append(f"{nome}: bola central passaria de 8 bocas e não há outra caixa")
-                    break
+                    # sem 2ª luminária: uma tomada passa a sair da tomada vizinha do mesmo
+                    # cômodo (ramal tomada -> tomada, pelo canto da base do triângulo)
+                    tts = [pt for pt in lst if pt["tipo"] == "T" and pt["b"]["nome"] != "ADCE_TA_2PT"]
+                    pares = [(math.dist(a["p"], c["p"]), a, c) for a in tts for c in tts
+                             if a is not c and not c.get("filhos") and not a.get("pai_t")]
+                    if not pares:
+                        avisos.append(f"{nome}: bola central passaria de 8 bocas e não há outra caixa")
+                        break
+                    _, filho, pai_t = min(pares, key=lambda x: x[0])
+                    lst.remove(filho)
+                    filho["pai_t"] = True
+                    pai_t["b"]["alimenta"] = True
+                    pai_t["b"].pop("portas", None)
+                    caixas.setdefault(id(pai_t["b"]), (pai_t["b"], []))[1].append(filho)
+                    pai_t.setdefault("filhos", []).append(filho)
+                    avisos.append(f"{nome}: {len(lst) + 1 + bocas_tronco[nome]} bocas -> uma tomada "
+                                  f"sai da tomada vizinha")
+                    continue
                 sec = secs[0]
                 tom = [pt for pt in lst if pt["tipo"] == "T" or
                        (pt["tipo"] == "S" and pt.get("letra") == sec.get("letra"))]
@@ -631,7 +664,11 @@ def main():
     n_saidas = int(os.environ.get("SAIDAS_QD", len(f._portas(qd))))
     arvore = arvore_setores(qd, {n: b["ins"] for n, b in hubs.items()}, circs_hub, n_saidas, circs)
     pos = {"QD": qd["ins"], **{n: b["ins"] for n, b in hubs.items()}}
-    bocas_proprias = {n: len(pontos.get(n, [])) for n in hubs}
+    def bocas_de(n):
+        pts_ = pontos.get(n, [])
+        n_t = sum(1 for q in pts_ if q["tipo"] == "T" and q["b"]["nome"] != "ADCE_TA_2PT")
+        return len(pts_) - n_t // 2          # até metade das tomadas pode sair da vizinha
+    bocas_proprias = {n: bocas_de(n) for n in hubs}
     import random
     rnd = random.Random(7)
     melhor = None
@@ -655,11 +692,15 @@ def main():
                 a.append((pai, h))
                 feitos.append(h)
             partidas.append(a)
+        bp = dict(bocas_proprias)
+        if jardim:
+            bp[ent] += 1                 # a saída do tracejado do jardim também é uma boca
         for a in partidas:
-            arv, nota = melhorar_arvore(a, pos, ch, circs, bocas_proprias, n_saidas)
+            arv, nota = melhorar_arvore(a, pos, ch, circs, bp, n_saidas)
             if melhor is None or nota < melhor[1]:
                 melhor = (arv, nota, ent, ch)
     arvore, nota, entrada_jardim, circs_hub = melhor
+    print("  pontos por bola:", bocas_proprias, "| jardim entra por:", entrada_jardim, "| estouro:", nota[1])
     print(f"  árvore do tronco: iluminação subindo bitola = {nota[2]}, outras = {nota[3]}, "
           f"trecho mais cheio = {nota[4]} circuitos, {nota[5] / 100:.1f} m")
     carga = carga_trechos(arvore, circs_hub)
@@ -748,7 +789,8 @@ def main():
         for i, j in arestas_j:
             if i == "hub":
                 ps = f._portas(hub_j)
-                livres = ps
+                usados = [c["geo"]["amostra"][k] for c in azuis + amarelos for k in (0, -1)]
+                livres = [pd for pd in ps if min(math.dist(pd[0], u) for u in usados) > 0.5] or ps
                 e0 = min(livres, key=lambda pd: math.dist(pd[0], jp[j]["p"]))
                 e3 = borda(jp[j], e0[0])
             else:
@@ -786,9 +828,10 @@ def main():
     for y in amarelos:
         pt = y["pt"]
         cls = [cl(c, tk, lt) for c, tk, lt in fios_ponto(dict(pt, tipo=pt["tipo_orig"]), volt)]
-        if pt["tipo"] == "L":     # 2ª luminária: + circuitos que seguem dela
-            cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])
-                                           if q["tipo"] == "T"} - {pt.get("c")})]
+        # 2ª luminária / tomada que alimenta outra: + circuitos que seguem dela
+        ja = {k[0] for k in cls}
+        cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])
+                                       if q["tipo"] == "T" and q.get("c")} - {int(x) for x in ja})]
         if cls and not f.grupo(y["B"], cls, dono=id(y["B"])):
             sem += 1
     for B, c, lets in tracejados:

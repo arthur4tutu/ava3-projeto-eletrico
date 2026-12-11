@@ -33,6 +33,15 @@ ESC_TOMADA_CM = 81
 H_TEXTO_LUZ_CM = 5.4
 H_POT_TOMADA_CM = 4.03
 LAYER_PONTOS = "PONTOS ELÉTRICOS"
+LAYER_EXTERNOS = "PONTOS EXTERNOS"
+# área externa SEM TETO (área verde, jardim, quintal): luz de jardim no lugar da luminária
+# de teto (pedido do Arthur, 10/12/2026). Potência: "uns 70 W" cada (valor do Arthur,
+# tirado da vida real) — mudar aqui se ele definir outro.
+W_LUZ_JARDIM = 70
+ARANDELA_A_CADA_M = 4.0      # arandelas no muro, repartindo em partes iguais
+MURO_MIN_ARANDELA_M = 3.0    # muro mais curto que isso fica só com o espeto do canto
+BALIZADOR_A_CADA_M = 1.5     # fileira de balizadores marcando o caminho pelo meio
+SEM_TETO = ("AREA VERDE", "SEM COBERTURA", "JARDIM", "QUINTAL")
 LAYER_TEXTO = "TEXTO ELETRICO"
 LAYER_DIAGONAIS = "CONFERENCIA DIAGONAIS"   # não imprime
 FOLGA_CANTO_CM = 30          # tomada longe do canto
@@ -503,7 +512,9 @@ def main():
         bp.add_circle((cx0, cy0), r0)
         h = bp.add_hatch(color=256)
         h.paths.add_edge_path().add_arc((cx0, cy0), r0, 0, 360)
-    for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152), (LAYER_DIAGONAIS, 30)):
+    _blocos_jardim(doc)
+    for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152), (LAYER_DIAGONAIS, 30),
+                      (LAYER_EXTERNOS, 6)):
         if nome not in doc.layers:
             doc.layers.add(nome, color=cor)
     doc.layers.get(LAYER_DIAGONAIS).dxf.plot = 0
@@ -522,7 +533,13 @@ def main():
             continue
         pv = ip.previsao(c["nome_final"], g.area / m ** 2, g.length / m)
         if pv["tipo"] == "externo":
-            print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
+            if any(k in ip.sem_acento(c["nome_final"] or "") for k in SEM_TETO):
+                na, nb, ne = luzes_de_jardim(c, g, comodos, portas, ip.USADOS, tinta, tinta_janelas,
+                                             ms, figura, m, esc)
+                print(f"{c['nome_final']:<22} jardim: {na} arandela(s), {nb} balizador(es), "
+                      f"{ne} espeto(s) de {W_LUZ_JARDIM} W = {(na + nb + ne) * W_LUZ_JARDIM} W")
+            else:
+                print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
             continue
         # luminária(s): macete do Arthur. Cômodo marcado com --duas-luzes: divide ao meio
         # no lado maior e faz o X em cada metade (CLAUDE.md)
@@ -727,6 +744,148 @@ def main():
     print(f"Salvo: {base}.dxf e {base}.png")
 
 
+def _blocos_jardim(doc):
+    """Os 3 símbolos de jardim do AVA3 do Arthur (layer PONTOS EXTERNOS), copiados da
+    geometria dele (cm). Ponto de inserção: arandela = meio da face do muro, abrindo para
+    +x; balizador e espeto = centro."""
+    if "ARANDELA_EXT" not in doc.blocks:
+        b = doc.blocks.new("ARANDELA_EXT")
+        b.add_arc((0, 0), 15.63, -90, 90)
+        b.add_line((0, -15.63), (0, 15.63))
+    if "BALIZADOR_PISO" not in doc.blocks:
+        b = doc.blocks.new("BALIZADOR_PISO")
+        b.add_circle((0, 0), 6.72)
+        b.add_line((-6.72, 0), (6.72, 0))
+        b.add_line((0, -6.72), (0, 6.72))
+    if "ESPETO_JARDIM" not in doc.blocks:
+        b = doc.blocks.new("ESPETO_JARDIM")
+        b.add_circle((0, 0), 9.4)
+        b.add_circle((3.05, -1.85), 1.87)
+        for (x1, y1, x2, y2) in ((4.25, -3.29, 4.85, -2.35), (3.57, -3.65, 4.90, -1.58),
+                                 (3.07, -3.72, 4.77, -1.10), (2.65, -3.68, 4.55, -0.74),
+                                 (2.28, -3.56, 4.29, -0.45), (1.96, -3.37, 3.99, -0.23),
+                                 (1.67, -3.12, 3.64, -0.07), (1.18, -1.80, 2.24, -0.16),
+                                 (1.25, -2.38, 2.79, 0.0), (1.43, -2.79, 3.25, 0.01)):
+            b.add_line((x1, y1), (x2, y2))
+
+
+def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, figura, m, esc):
+    """Área sem teto: arandelas nos muros, espetos nos cantos e balizadores marcando o
+    caminho (fileira pelo meio + um na frente de cada porta que dá para a área)."""
+    att = {"layer": LAYER_EXTERNOS, "xscale": esc, "yscale": esc, "zscale": esc}
+    outros = unary_union([o["geo_final"] for o in comodos
+                          if o is not c and o.get("geo_final") is not None])
+    poly = g.simplify(0.02 * m)
+    cs = list(poly.exterior.coords)[:-1]
+    postos = []
+
+    def texto(x, y):
+        ms.add_text(f"{W_LUZ_JARDIM}W", height=H_POT_TOMADA_CM * esc,
+                    dxfattribs={"layer": LAYER_TEXTO}).set_placement(
+            (x, y), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+
+    # 1) arandelas: só em MURO (parede cheia cujo outro lado não é cômodo da casa)
+    na = 0
+    for i in range(len(cs)):
+        a, b = cs[i], cs[(i + 1) % len(cs)]
+        aresta = LineString([a, b])
+        L = aresta.length / m
+        if L < MURO_MIN_ARANDELA_M:
+            continue
+        ux, uy = (b[0] - a[0]) / (L * m), (b[1] - a[1]) / (L * m)
+        nx, ny = -uy, ux
+        meio = aresta.interpolate(0.5, normalized=True)
+        if not poly.contains(Point(meio.x + nx * 0.1 * m, meio.y + ny * 0.1 * m)):
+            nx, ny = -nx, -ny
+        fora = Point(meio.x - nx * 0.6 * m, meio.y - ny * 0.6 * m)
+        if not outros.is_empty and outros.contains(fora):
+            continue                                   # é a parede da casa, não o muro
+        amostras = [aresta.interpolate(t / 20, normalized=True) for t in range(1, 20)]
+        if sum(q.distance(tinta) <= 0.04 * m for q in amostras) < 0.8 * len(amostras):
+            continue
+        n = max(1, round(L / ARANDELA_A_CADA_M))
+        for k in range(n):
+            t = (k + 0.5) / n
+            q = aresta.interpolate(t, normalized=True)
+            if q.distance(tinta) > 0.04 * m or q.distance(tinta_janelas) < 0.3 * m:
+                continue
+            ms.add_blockref("ARANDELA_EXT", (q.x, q.y), dxfattribs={
+                **att, "rotation": math.degrees(math.atan2(ny, nx))})
+            texto(q.x + nx * 0.32 * m, q.y + ny * 0.32 * m)
+            figura.append(("A", q.x, q.y, nx, ny))
+            postos.append(Point(q.x, q.y))
+            na += 1
+
+    # 2) espetos: um em cada canto convexo do jardim, 40 cm para dentro
+    ne = 0
+
+    def casa_dos_dois_lados(a, b):
+        """A aresta a-b é parede da CASA (do outro lado tem cômodo)?"""
+        ar = LineString([a, b])
+        mp = ar.interpolate(0.5, normalized=True)
+        L = ar.length or 1
+        nx, ny = -(b[1] - a[1]) / L, (b[0] - a[0]) / L
+        if poly.contains(Point(mp.x + nx * 0.1 * m, mp.y + ny * 0.1 * m)):
+            nx, ny = -nx, -ny
+        return (not outros.is_empty) and outros.buffer(0.3 * m).contains(
+            Point(mp.x + nx * 0.4 * m, mp.y + ny * 0.4 * m))
+    vaos = unary_union([e[0] for e in entradas_do_comodo(g, c["nome_final"], comodos, portas,
+                                                          divisas, m)] or [Point(0, 0).buffer(0)])
+    for i in range(len(cs)):
+        p0, p1, p2 = cs[i - 1], cs[i], cs[(i + 1) % len(cs)]
+        if LineString([p0, p1]).length < 1.0 * m or LineString([p1, p2]).length < 1.0 * m:
+            continue
+        v1 = ((p0[0] - p1[0]), (p0[1] - p1[1])); v2 = ((p2[0] - p1[0]), (p2[1] - p1[1]))
+        l1, l2 = math.hypot(*v1), math.hypot(*v2)
+        bx, by = v1[0] / l1 + v2[0] / l2, v1[1] / l1 + v2[1] / l2
+        lb = math.hypot(bx, by)
+        if lb < 1e-6:
+            continue
+        q = Point(p1[0] + bx / lb * 0.40 * m, p1[1] + by / lb * 0.40 * m)
+        if not poly.buffer(-0.15 * m).contains(q):
+            continue                                   # canto côncavo (pra dentro)
+        if casa_dos_dois_lados(p0, p1) and casa_dos_dois_lados(p1, p2):
+            continue                                   # canto entre paredes da casa (poço/recuo)
+        if not vaos.is_empty and q.distance(vaos) < 0.8 * m:
+            continue                                   # canto de porta: é passagem
+        ms.add_blockref("ESPETO_JARDIM", (q.x, q.y), dxfattribs=att)
+        texto(q.x, q.y - 0.18 * m)
+        figura.append(("E", q.x, q.y))
+        postos.append(q)
+        ne += 1
+
+    # 3) balizadores: caminho pelo meio do maior retângulo + na frente de cada porta
+    nb = 0
+    x0, y0, x1, y1 = maior_retangulo(g, m)
+    deitado = (x1 - x0) >= (y1 - y0)
+    comp = ((x1 - x0) if deitado else (y1 - y0)) / m
+    qt = max(1, round(comp / BALIZADOR_A_CADA_M))
+    passo = comp / qt
+    pontos = []
+    for k in range(qt):
+        d = (k + 0.5) * passo * m
+        pontos.append(Point(x0 + d, (y0 + y1) / 2) if deitado else Point((x0 + x1) / 2, y0 + d))
+    for vao, Q, viz, tipo in entradas_do_comodo(g, c["nome_final"], comodos, portas, divisas, m):
+        mp = vao.interpolate(0.5, normalized=True)
+        (ax_, ay_), (bx_, by_) = vao.coords[0], vao.coords[-1]
+        Lv = vao.length or 1
+        nx, ny = -(by_ - ay_) / Lv, (bx_ - ax_) / Lv
+        if not g.contains(Point(mp.x + nx * 0.3 * m, mp.y + ny * 0.3 * m)):
+            nx, ny = -nx, -ny
+        pontos.append(Point(mp.x + nx * 0.6 * m, mp.y + ny * 0.6 * m))
+    for q in pontos:
+        if not g.buffer(-0.3 * m).contains(q):
+            continue
+        if any(q.distance(o) < 0.6 * m for o in postos):
+            continue
+        ms.add_blockref("BALIZADOR_PISO", (q.x, q.y), dxfattribs=att)
+        texto(q.x, q.y - 0.14 * m)
+        figura.append(("B", q.x, q.y))
+        postos.append(q)
+        nb += 1
+    return na, nb, ne
+
+
 def _png(resultado, extra, figura, destino):
     import matplotlib
     matplotlib.use("Agg")
@@ -747,6 +906,15 @@ def _png(resultado, extra, figura, destino):
             ax.add_patch(plt.Circle((X(x), Y(y)), 0.178, fill=False, color="c", lw=1.2))
             ax.plot([X(x) - 0.178, X(x) + 0.178], [Y(y)] * 2, "c", lw=0.8)
             ax.text(X(x), Y(y) - 0.09, t, ha="center", va="center", fontsize=5, color="c")
+        elif f[0] == "A":
+            _, x, y, nx, ny = f
+            ang = math.degrees(math.atan2(ny, nx))
+            from matplotlib.patches import Wedge
+            ax.add_patch(Wedge((X(x), Y(y)), 0.156, ang - 90, ang + 90, fill=False, color="g", lw=1.2))
+        elif f[0] in ("B", "E"):
+            _, x, y = f
+            r = 0.067 if f[0] == "B" else 0.094
+            ax.add_patch(plt.Circle((X(x), Y(y)), r, fill=(f[0] == "E"), color="g", lw=1.2))
         elif f[0] == "S":
             _, x, y, nx, ny, par = f
             ax.add_patch(plt.Circle((X(x) + nx * 0.052, Y(y) + ny * 0.052), 0.052,
@@ -762,7 +930,7 @@ def _png(resultado, extra, figura, destino):
             ax.text(px + nx * (L + 0.15), py + ny * (L + 0.15), t, ha="center", va="center",
                     fontsize=5, color="m")
     ax.set_aspect("equal")
-    ax.set_title(f"{resultado['origem_dxf']} — luminárias (ciano), interruptores (vermelho) e tomadas (magenta)")
+    ax.set_title(f"{resultado['origem_dxf']} — luminárias (ciano), interruptores (vermelho), tomadas (magenta), jardim (verde)")
     ax.grid(alpha=0.3)
     fig.savefig(destino, dpi=120, bbox_inches="tight")
 

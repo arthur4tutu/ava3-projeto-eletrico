@@ -519,9 +519,21 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
   largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites
   escolhidos pelo Claude; o Arthur aceitou.) As luzes do cômodo ficam no MESMO circuito.
+- ÁREA SEM TETO (área verde, jardim, quintal) — lembrete do Arthur (10/12/2026): não tem
+  luminária de teto, mas TEM luz. Padrão tirado do AVA3 dele (layer PONTOS EXTERNOS,
+  blocos ARANDELA_EXT, BALIZADOR_PISO e ESPETO_JARDIM copiados da geometria dele):
+  - Arandela externa de parede: só no MURO (parede cheia ≥ 3 m cujo outro lado não é
+    cômodo da casa), repartindo o muro em partes iguais, ~1 a cada 4 m, fora de janela.
+  - Projetor/espeto de jardim: 1 em cada canto convexo, 40 cm para dentro; não em canto
+    de porta nem em canto entre duas paredes da casa (poço de luz/recuo).
+  - Balizador de piso embutido: fileira marcando o caminho pelo meio da área (no lado
+    maior, ~1 a cada 1,5 m) + 1 a 60 cm da frente de cada porta/passagem para a área.
+  - Potência: 70 W cada (valor do Arthur, "da vida real"; W_LUZ_JARDIM no programa).
+  - AVA3: 2 arandelas, 5 balizadores, 4 espetos = 770 W (o AVA3 dele tem 2, 7 e 4).
 - LIMITE DE CIRCUITO (Arthur, 10/12/2026, para a etapa 4): circuito de iluminação ou TUG
   em 127 V com disjuntor de 10 A aguenta 10 × 127 = 1270 W; como I_P < I_D, o circuito
-  fica ABAIXO de 1270 W. Passou disso, divide em outro circuito.
+  fica ABAIXO de 1270 W. Passou disso, divide em outro circuito ("passar um pouco não tem
+  problema, mas é melhor prevenir" — o programa sempre divide).
 - Próxima etapa: circuitos e eletrodutos.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026

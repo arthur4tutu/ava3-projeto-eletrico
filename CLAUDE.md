@@ -510,11 +510,18 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     tomada (tomadas ficam a ≥ 25 cm dos interruptores). Se a parede depois do batente
     vira, usa a parede mais perto do trinco fora do giro. Conferido por programa:
     nenhum interruptor tocando parede ou porta (AVA3 11/11, casa média 14/14).
-  - Ainda falta: three-way porta + cabeceira nos quartos (precisa saber onde fica a cama).
+  - QUARTO/SUÍTE: three-way porta + cabeceira (o Arthur pediu para o programa deduzir a
+    cama, 10/12/2026). Parede da cabeceira = parede cheia de pelo menos 2,2 m (cama de
+    casal 1,58 m + criados-mudos), sem janela e sem porta/passagem; entre as que servem,
+    a mais comprida e mais longe da porta. O 2º interruptor fica a 1,0 m do meio dessa
+    parede (em cima do criado-mudo), do lado da porta. Sem parede assim: simples na porta.
 - DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
   largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites
-  escolhidos pelo Claude — o Arthur confirma.)
+  escolhidos pelo Claude; o Arthur aceitou.) As luzes do cômodo ficam no MESMO circuito.
+- LIMITE DE CIRCUITO (Arthur, 10/12/2026, para a etapa 4): circuito de iluminação ou TUG
+  em 127 V com disjuntor de 10 A aguenta 10 × 127 = 1270 W; como I_P < I_D, o circuito
+  fica ABAIXO de 1270 W. Passou disso, divide em outro circuito.
 - Próxima etapa: circuitos e eletrodutos.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026

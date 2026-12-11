@@ -42,6 +42,7 @@ COMPRIDO_M = 7.5             # cômodo com lado maior ≥ 7,5 m e 2,5x mais comp
 COMPRIDO_RAZAO = 2.5
 EXTERNOS = ("VARANDA", "GARAGEM", "QUINTAL", "AREA VERDE", "SEM COBERTURA", "JARDIM", "SACADA")
 INT_DO_BATENTE_M = 0.15      # interruptor a 15 cm do batente, do lado do trinco
+QUARTOS = ("QUARTO", "SUITE", "DORM")
 CIRCULACAO = ("CIRC", "CORREDOR", "HALL", "PASSAGEM")
 SOCIAL = ("SALA", "JANTAR", "ESTAR", "CIRC", "CORREDOR", "HALL", "COZINHA", "COPA")
 
@@ -330,6 +331,48 @@ def no_giro(pt, c, folga, m):
     return abre - marg <= rel <= marg
 
 
+def cabeceira(g, ents, tinta, tinta_janelas, assentar, m):
+    """Quarto: deduz a parede da CABECEIRA da cama e devolve o lugar do 2º interruptor
+    do three-way (ao lado da cama, sobre o criado-mudo).
+    Parede da cabeceira = parede inteira (sem janela, sem porta/passagem), com pelo menos
+    2,2 m (cama de casal 1,58 m + criados-mudos); entre as que servem, a mais comprida e
+    mais longe da porta. O interruptor fica a 1,0 m do meio da parede, do lado da porta."""
+    poly = g.simplify(0.02 * m)
+    cs = list(poly.exterior.coords)
+    vaos = unary_union([e[0] for e in ents]) if ents else None
+    porta_q = Point(ents[0][1]) if ents else poly.centroid
+    melhores = []
+    for a, b in zip(cs, cs[1:]):
+        aresta = LineString([a, b])
+        L = aresta.length
+        if L < 2.2 * m:
+            continue
+        amostras = [aresta.interpolate(t, normalized=True) for t in [i / 20 for i in range(1, 20)]]
+        if sum(q.distance(tinta) <= 0.04 * m for q in amostras) < 0.9 * len(amostras):
+            continue                                   # não é parede cheia
+        if aresta.distance(tinta_janelas) < 0.15 * m:
+            continue                                   # tem janela: cama não vai embaixo
+        if vaos is not None and aresta.distance(vaos) < 0.30 * m:
+            continue                                   # parede da porta / passagem
+        nota = L + 0.5 * aresta.centroid.distance(porta_q)
+        melhores.append((nota, aresta))
+    for _, aresta in sorted(melhores, key=lambda t: -t[0]):
+        meio = aresta.interpolate(0.5, normalized=True)
+        (ax_, ay_), (bx_, by_) = aresta.coords[0], aresta.coords[-1]
+        ux, uy = (bx_ - ax_) / aresta.length, (by_ - ay_) / aresta.length
+        lados = sorted((1, -1), key=lambda sg: Point(meio.x + sg * ux * m, meio.y + sg * uy * m)
+                       .distance(porta_q))
+        for sg in lados:
+            for d in (1.00, 0.95, 1.05, 0.90, 1.10):
+                alvo = Point(meio.x + sg * ux * d * m, meio.y + sg * uy * d * m)
+                sb = g.exterior.project(alvo)
+                p, nrm = ponto_e_direcao(g, sb, m)
+                r = assentar(p, nrm)
+                if r is not None:
+                    return r, aresta
+    return None, None
+
+
 def assentador(linhas, portas, g, raio, m, segs=()):
     """Encosta o interruptor na FACE da parede (o círculo fica todo fora da parede e
     toca a face) e recusa o lugar se o círculo tocar outra parede ou cair no giro da
@@ -518,6 +561,7 @@ def main():
         # interruptores: onde a mão vai ao entrar no cômodo
         ents = entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
         nome_s = ip.sem_acento(c["nome_final"] or "")
+        cab = None
         if any(k in nome_s for k in CIRCULACAO) and len(ents) >= 2:
             # passagem: liga numa ponta e desliga na outra (three-way nas 2 entradas mais longe)
             # uma ponta é a entrada vinda da sala/jantar (quem chega acende), a outra é a
@@ -552,6 +596,15 @@ def main():
             else:
                 escolha = [(rua or soc or portas_ or ents)[0]]
             bloco = "ADCE_INTS1"
+            if any(k in nome_s for k in QUARTOS) and not any(k in nome_s for k in ("BANH", "WC")):
+                # quarto: three-way porta + cabeceira (CLAUDE.md). A cama é deduzida.
+                cab, _ = cabeceira(g, escolha, tinta, tinta_janelas,
+                                   assentador(linhas_parede, portas, g, raio_int, m, segs_parede), m)
+                if cab is not None:
+                    bloco = "ADCE_INTP1"
+                else:
+                    print(f"  ! {c['nome_final']}: não achei parede livre para a cabeceira — "
+                          "interruptor simples só na porta")
         else:
             # sem porta nem passagem (garagem aberta para a rua): entra pelo lado aberto;
             # o interruptor fica na parede lateral, junto da ponta, do lado da casa
@@ -613,6 +666,13 @@ def main():
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                 "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
             figura.append(("S", px, py, nx, ny, bloco == "ADCE_INTP1"))
+            n_int += 1
+        if cab is not None and bloco == "ADCE_INTP1" and n_int:
+            (px, py), (nx, ny) = cab
+            ms.add_blockref("ADCE_INTP1", (px, py), dxfattribs={
+                "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+            figura.append(("S", px, py, nx, ny, True))
             n_int += 1
         total_int[0] += n_int
         if not escolha:

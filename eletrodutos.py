@@ -970,7 +970,13 @@ def main():
     bocas_proprias = {n: bocas_de(n) for n in hubs}
     melhor = None
     entradas = [entrada_jardim]
-    if jardim:
+    # JARDIM ENTRA PELO CÔMODO DO INTERRUPTOR DELE (Arthur, 11/12/2026, foto do AVA3: sai pela
+    # cozinha) — o cômodo com a porta para o jardim, onde fica o interruptor k,l,m
+    sw_jardim = next((p for p in pts if p["tipo"] in ("int", "int+tug") and p.get("comanda")
+                      and p["comodo"] in hubs and any(j["comodo"] == p["comanda"] for j in jardim)), None)
+    if jardim and sw_jardim:
+        entradas = [sw_jardim["comodo"]]
+    elif jardim:
         entradas = sorted(hubs, key=lambda n: min(math.dist(hubs[n]["ins"], j["p"]) for j in jardim))[:3]
     arvore = arvore_zonas(pos)
     for ent in entradas:
@@ -1098,7 +1104,41 @@ def main():
                 ps = f._portas(hub_j)
                 usados = [c["geo"]["amostra"][k] for c in azuis + amarelos for k in (0, -1)]
                 livres = [pd for pd in ps if min(math.dist(pd[0], u) for u in usados) > 0.5] or ps
-                e0 = min(livres, key=lambda pd: math.dist(pd[0], jp[j]["p"]))
+                # dentro de casa CONTÍNUA até a parede da porta do jardim (junto do interruptor
+                # k,l,m), e só depois da parede vira TRACEJADA (enterrada) — como no AVA3
+                geo_c = next((g_ for n_, g_ in comodos if n_ == entrada_jardim), None)
+                if sw_jardim and geo_c is not None:
+                    from shapely.ops import nearest_points
+                    xq = nearest_points(geo_c.exterior, Point(sw_jardim["p"]))[0]
+                    cx_, cy_ = geo_c.centroid.x, geo_c.centroid.y
+                    X = (xq.x, xq.y)
+                    # atravessa a parede 20 cm além do interruptor, do lado OPOSTO à porta
+                    # (nada passa sobre o arco/folha da porta)
+                    d_in = _unit((cx_ - X[0], cy_ - X[1]))
+                    tang = (-d_in[1], d_in[0])
+                    pc = min(f.portas_pts, key=lambda q: math.dist(((q[0][0] + q[0][2]) / 2, (q[0][1] + q[0][3]) / 2), X))[0]
+                    pcc = ((pc[0] + pc[2]) / 2, (pc[1] + pc[3]) / 2)
+                    if (pcc[0] - X[0]) * tang[0] + (pcc[1] - X[1]) * tang[1] > 0:
+                        tang = (-tang[0], -tang[1])
+                    X = (X[0] + tang[0] * 20, X[1] + tang[1] * 20)
+                    e0 = min(livres, key=lambda pd: math.dist(pd[0], X))
+                    def nota_i(g_):
+                        cv = g_["amostra"]
+                        n = sum(8 for _, r in f.moveis if d_poli_ret(cv, r) < 1.5)
+                        n += sum(8 for b in f.blocos if d_poli_ret(cv[2:-2], b["ret"]) < 1.0)
+                        n += sum(8 for sg in f.segs_curva.values()
+                                 if sg and d_poli(cv[2:], [sg[0][0]] + [q for _, q in sg]) < 1.0)
+                        n += sum(8 for _, pts_ in f.portas_pts if d_poli(cv, pts_) < 1.0)
+                        return n
+                    gi = min((f.curva(e0_, (X, d_in), fm) for e0_ in livres for fm in f.FORMAS),
+                             key=lambda g_: (nota_i(g_), math.dist(g_["amostra"][0], X)))
+                    Bi = f.ligar(gi, AMARELO)                     # trecho contínuo, dentro de casa
+                    lets_all = sorted(x for x in letras_abaixo(j) if x)
+                    tracejados.append((Bi, jardim[0]["circ"], lets_all))
+                    e0 = (X, (-d_in[0], -d_in[1]))
+                    sem_grupo_j = True
+                else:
+                    e0 = min(livres, key=lambda pd: math.dist(pd[0], jp[j]["p"]))
                 e3 = borda(jp[j], e0[0])
             else:
                 e0 = borda(jp[i], jp[j]["p"])
@@ -1130,6 +1170,8 @@ def main():
             f.segs += list(zip(real, real[1:]))
             f.segs_curva[id(g["B"])] = list(zip(real, real[1:]))
             lets = sorted(x for x in letras_abaixo(j) if x)
+            if i == "hub" and sw_jardim and geo_c is not None:
+                continue                  # o grupo desse trecho já está no contínuo de dentro
             tracejados.append((g["B"], jardim[0]["circ"], lets))
 
     mover_rotulos(f, comodos)

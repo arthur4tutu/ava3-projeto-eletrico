@@ -664,6 +664,10 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     projetos novos — substitui o "FCA pelo traçado" e os "2 eletrodutos lado a lado"; os dois
     só voltam com FCA_TRACADO=1). O nº de circuitos por trecho só dimensiona o eletroduto pela
     taxa de 40 % (AVA3: QD -> circulação 10 circuitos = 1 1/4").
+  - JARDIM ENTRA PELO CÔMODO DO INTERRUPTOR DELE (Arthur, 11/12/2026, foto do AVA3: "a linha
+    tracejada saindo pela cozinha"): o circuito do jardim vai na rota desse cômodo; da
+    luminária dele sai AMARELO CONTÍNUO até a parede da porta do jardim (20 cm além do
+    interruptor k,l,m, do lado oposto à porta) e só depois da parede vira TRACEJADO.
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

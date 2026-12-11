@@ -262,6 +262,7 @@ def montar(caminho, janela=None, layer_paredes=None):
         nomes_usados[nome] = nomes_usados.get(nome, 0) + 1
         if nomes_usados[nome] > 1 or sum(1 for d in comodos if (d["nome"] or "SEM NOME") == nome) > 1:
             nome = f"{nome} {nomes_usados[nome]}"
+        c["nome_final"], c["geo_final"] = nome, g
         coords = list(g.simplify(0.5 * m / 100).exterior.coords)[:-1]
         saida.append({
             "nome": nome,
@@ -286,7 +287,8 @@ def montar(caminho, janela=None, layer_paredes=None):
     }
     resultado["divisas_sem_porta"] = [[M(*l.coords[0]), M(*l.coords[-1])] for l in USADOS
                                       if l.geom_type == "LineString" and not l.is_empty]
-    return resultado, (doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin, passagens)
+    return resultado, (doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin, passagens,
+                       tinta_paredes, fechos)
 
 
 def previsao(nome, area, perim):
@@ -449,7 +451,7 @@ def desenhar(resultado, extra, destino):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin, passagens = extra
+    doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
     fig, ax = plt.subplots(figsize=(12, 12))
     cores = plt.cm.tab20.colors
     for i, c in enumerate(resultado["comodos"]):

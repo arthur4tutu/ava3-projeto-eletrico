@@ -1,0 +1,241 @@
+"""Etapa 2 da leitura de planta: põe os pontos elétricos em cima da planta do ARQUITETO.
+
+Lê o DXF do arquiteto com o importar_planta.py e grava uma CÓPIA com:
+  - luminária (bloco ADCE_LINCT) no centro de cada cômodo, pelo macete das diagonais do
+    Arthur (de face interna a face interna; cômodo em L/inclinado: retângulo principal);
+  - tomadas (bloco ADCE_TB_2P) espalhadas nas paredes de cada cômodo, na quantidade da
+    previsão da NBR 5410, longe das portas (abertura e giro da folha) e fora das divisas
+    sem parede;
+  - a potência escrita em cada ponto.
+
+O arquivo original do arquiteto NUNCA é alterado: a saída é saida/<nome>_pontos.dxf.
+Interruptores e eletrodutos ficam para a etapa 3.
+
+Uso:
+    py pontos_na_planta.py planta.dxf
+    py pontos_na_planta.py planta.dxf --janela X1 Y1 X2 Y2
+"""
+import argparse
+import math
+import os
+
+import ezdxf
+from shapely.geometry import LineString, Point, box
+
+import importar_planta as ip
+
+REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
+                        "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
+BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P"]
+ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
+ESC_TOMADA_CM = 81
+H_TEXTO_LUZ_CM = 5.4
+H_POT_TOMADA_CM = 4.03
+LAYER_PONTOS = "PONTOS ELÉTRICOS"
+LAYER_TEXTO = "TEXTO ELETRICO"
+FOLGA_CANTO_CM = 30          # tomada longe do canto
+FOLGA_PORTA_CM = 15          # além da abertura da porta
+
+
+def centro_luz(g):
+    """Cruzamento das diagonais do cômodo (face interna). Cômodo que não é retângulo:
+    usa o maior retângulo que cabe dentro dele (retângulo principal)."""
+    x0, y0, x1, y1 = g.bounds
+    if g.area / ((x1 - x0) * (y1 - y0)) >= 0.85:
+        return (x0 + x1) / 2, (y0 + y1) / 2
+    xs = sorted({round(c[0], 0) for c in g.exterior.coords})
+    ys = sorted({round(c[1], 0) for c in g.exterior.coords})
+    dentro = g.buffer(0.5)
+    melhor = None
+    for i, a in enumerate(xs):
+        for b in xs[i + 1:]:
+            for j, c in enumerate(ys):
+                for d in ys[j + 1:]:
+                    ar = (b - a) * (d - c)
+                    if melhor and ar <= melhor[0]:
+                        continue
+                    if dentro.contains(box(a, c, b, d)):
+                        melhor = (ar, (a + b) / 2, (c + d) / 2)
+    if melhor is None:
+        p = g.representative_point()
+        return p.x, p.y
+    return melhor[1], melhor[2]
+
+
+def trechos_livres(g, tinta, portas, m):
+    """Pedaços da borda do cômodo onde cabe tomada: encostados em parede, longe dos
+    cantos e das portas."""
+    borda = g.exterior
+    passo = 0.05 * m
+    n = max(2, int(borda.length / passo))
+    proibido = []
+    for p in portas:
+        (hx, hy), (qx, qy) = p["dobradica"], p["ponta"]
+        r = p["largura"] * m
+        proibido.append(Point(hx, hy).buffer(r + FOLGA_PORTA_CM / 100 * m))
+        proibido.append(LineString([(hx, hy), (qx, qy)]).buffer(FOLGA_PORTA_CM / 100 * m))
+    cantos = [Point(c) for c in borda.coords]
+    ok = []
+    for i in range(n):
+        q = borda.interpolate(i * borda.length / n)
+        bom = (q.distance(tinta) <= 0.04 * m
+               and all(not z.contains(q) for z in proibido)
+               and min(q.distance(c) for c in cantos) >= FOLGA_CANTO_CM / 100 * m)
+        ok.append((i * borda.length / n, bom))
+    # junta em trechos contínuos [ini, fim] (em comprimento ao longo da borda)
+    trechos, ini = [], None
+    for s, bom in ok + [(borda.length, False)]:
+        if bom and ini is None:
+            ini = s
+        elif not bom and ini is not None:
+            trechos.append((ini, s))
+            ini = None
+    return trechos
+
+
+def espalhar(g, trechos, qt):
+    """qt pontos espalhados por igual no comprimento livre da borda."""
+    total = sum(b - a for a, b in trechos)
+    if total <= 0 or qt <= 0:
+        return []
+    pos = []
+    for k in range(qt):
+        alvo = total * (k + 0.5) / qt
+        for a, b in trechos:
+            if alvo <= b - a:
+                pos.append(a + alvo)
+                break
+            alvo -= b - a
+    return pos
+
+
+def ponto_e_direcao(g, s, m):
+    borda = g.exterior
+    q = borda.interpolate(s)
+    q2 = borda.interpolate(min(s + 0.02 * m, borda.length))
+    q1 = borda.interpolate(max(s - 0.02 * m, 0))
+    dx, dy = q2.x - q1.x, q2.y - q1.y
+    L = math.hypot(dx, dy) or 1
+    nx, ny = -dy / L, dx / L
+    if not g.contains(Point(q.x + nx * 0.05 * m, q.y + ny * 0.05 * m)):
+        nx, ny = -nx, -ny
+    return (q.x, q.y), (nx, ny)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("dxf")
+    ap.add_argument("--janela", nargs=4, type=float, metavar=("X1", "Y1", "X2", "Y2"))
+    ap.add_argument("--layer-paredes", action="append")
+    ap.add_argument("--saida", default="saida")
+    a = ap.parse_args()
+
+    resultado, extra = ip.montar(a.dxf, a.janela, a.layer_paredes)
+    doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
+    tinta = extra[10]
+    esc = m / 100.0      # desenho em cm -> 1; em m -> 0,01; em mm -> 10
+
+    # blocos ADCE originais do Arthur
+    falta = [b for b in BLOCOS if b not in doc.blocks]
+    if falta:
+        from ezdxf.addons import Importer
+        imp = Importer(ezdxf.readfile(REF_AVA3), doc)
+        imp.import_blocks(falta)
+        imp.finalize()
+    for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152)):
+        if nome not in doc.layers:
+            doc.layers.add(nome, color=cor)
+    ms = doc.modelspace()
+
+    print(f"{'CÔMODO':<22} LUZ      TOMADAS")
+    n_luz = n_tom = 0
+    figura = []
+    for c in comodos:
+        g = c.get("geo_final")
+        if g is None:
+            continue
+        pv = ip.previsao(c["nome_final"], g.area / m ** 2, g.length / m)
+        if pv["tipo"] == "externo":
+            print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
+            continue
+        # luminária
+        cx, cy = centro_luz(g)
+        ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
+            "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
+            "zscale": ESC_LUZ_CM * esc})
+        r = 0.25 * ESC_LUZ_CM * esc
+        ms.add_text(f"{pv['iluminacao_W']}W", height=H_TEXTO_LUZ_CM * esc, dxfattribs={
+            "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+        n_luz += 1
+        figura.append(("L", cx, cy, f"{pv['iluminacao_W']}W"))
+        # tomadas
+        trechos = trechos_livres(g, tinta, portas, m)
+        if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
+            # banheiro: 1 TUG no meio da maior parede livre (junto ao lavatório: conferir)
+            maior = max(trechos, key=lambda t: t[1] - t[0]) if trechos else None
+            posicoes = [(maior[0] + maior[1]) / 2] if maior else []
+        else:
+            posicoes = espalhar(g, trechos, len(pv["tugs"]))
+        for s, w in zip(posicoes, pv["tugs"]):
+            (px, py), (nx, ny) = ponto_e_direcao(g, s, m)
+            ang = math.degrees(math.atan2(ny, nx))
+            ms.add_blockref("ADCE_TB_2P", (px, py), dxfattribs={
+                "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc,
+                "yscale": ESC_TOMADA_CM * esc, "zscale": ESC_TOMADA_CM * esc, "rotation": ang})
+            ponta = 0.278 * ESC_TOMADA_CM * esc
+            tx, ty = px + nx * (ponta + 6 * esc), py + ny * (ponta + 6 * esc)
+            ms.add_text(f"{w}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                "layer": LAYER_TEXTO}).set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+            n_tom += 1
+            figura.append(("T", px, py, nx, ny, f"{w}w"))
+        falt = len(pv["tugs"]) - len(posicoes)
+        aviso = f"  ! {falt} sem lugar livre" if falt > 0 else ""
+        print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
+              f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
+
+    os.makedirs(a.saida, exist_ok=True)
+    base = os.path.join(a.saida, os.path.splitext(os.path.basename(a.dxf))[0] + "_pontos")
+    doc.saveas(base + ".dxf")
+    _png(resultado, extra, figura, base + ".png")
+    print(f"\n{n_luz} luminárias e {n_tom} tomadas. Original sem alteração.")
+    print(f"Salvo: {base}.dxf e {base}.png")
+
+
+def _png(resultado, extra, figura, destino):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
+    fig, ax = plt.subplots(figsize=(12, 12))
+    X = lambda x: (x - xmin) / m
+    Y = lambda y: (y - ymin) / m
+    for p, q in paredes:
+        ax.plot([X(p[0]), X(q[0])], [Y(p[1]), Y(q[1])], "k", lw=0.7)
+    for p, q in janelas:
+        ax.plot([X(p[0]), X(q[0])], [Y(p[1]), Y(q[1])], "b", lw=0.7)
+    for c in resultado["comodos"]:
+        ax.text(*c["rotulo"], c["nome"], ha="center", va="center", fontsize=7, color="0.4")
+    for f in figura:
+        if f[0] == "L":
+            _, x, y, t = f
+            ax.add_patch(plt.Circle((X(x), Y(y)), 0.178, fill=False, color="c", lw=1.2))
+            ax.plot([X(x) - 0.178, X(x) + 0.178], [Y(y)] * 2, "c", lw=0.8)
+            ax.text(X(x), Y(y) - 0.09, t, ha="center", va="center", fontsize=5, color="c")
+        else:
+            _, x, y, nx, ny, t = f
+            L = 0.225
+            px, py = X(x), Y(y)
+            tri = [(px + nx * 0.07 - ny * 0.085, py + ny * 0.07 + nx * 0.085),
+                   (px + nx * 0.07 + ny * 0.085, py + ny * 0.07 - nx * 0.085),
+                   (px + nx * L, py + ny * L)]
+            ax.add_patch(plt.Polygon(tri, fill=False, color="m", lw=1.2))
+            ax.text(px + nx * (L + 0.15), py + ny * (L + 0.15), t, ha="center", va="center",
+                    fontsize=5, color="m")
+    ax.set_aspect("equal")
+    ax.set_title(f"{resultado['origem_dxf']} — luminárias (ciano) e tomadas (magenta)")
+    ax.grid(alpha=0.3)
+    fig.savefig(destino, dpi=120, bbox_inches="tight")
+
+
+if __name__ == "__main__":
+    main()

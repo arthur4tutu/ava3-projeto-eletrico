@@ -470,7 +470,13 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   (10 cômodos, conferidos pelo Arthur em 10/12/2026).
 - Gera a previsão de cargas da NBR 5410 por cômodo (regras deste arquivo).
 - Sempre conferir a figura _planta.png antes de usar os números.
-- Próxima etapa: pôr os pontos elétricos em cima da planta do próprio arquiteto.
+- Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
+  (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
+  cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,
+  a 30 cm dos cantos e fora do giro das portas; banheiro: 1 TUG de 600 W no meio
+  da maior parede livre (conferir se fica junto ao lavatório). Escala dos blocos
+  ajustada pela unidade do desenho (cm: 71,144 e 81).
+- Próxima etapa (3): interruptores ao lado das portas, circuitos e eletrodutos.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

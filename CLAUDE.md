@@ -623,6 +623,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     tomada sai da TOMADA VIZINHA do mesmo cômodo, pelo canto da base do triângulo (ponto
     diferente da ponta); o ramal da tomada que alimenta leva também o circuito da outra.
   - A saída do tracejado do jardim conta como boca e usa uma boca livre.
+  - TRONCO CURTO + 2 ELETRODUTOS (Arthur, 11/12/2026: "achei desnecessário um fio tão grande
+    indo pra tão longe" — cozinha e garagem; escolheu "2 eletrodutos"): a árvore prefere o
+    caminho curto (de luminária em luminária) e um tronco que passaria do lado de outra
+    luminária sem entrar nela conta 3 m a mais. Se um trecho levaria mais circuitos do que eles
+    aguentam juntos sem subir bitola, o trecho vira 2 (ou mais) eletrodutos LADO A LADO entre
+    as mesmas caixas, cada um com o seu pacote (FCA de cada eletroduto separado). AVA3: QD ->
+    cozinha quase reto (5,0 m em linha reta; pelo jantar seria 6,1 m e a bola do jantar iria a
+    10 bocas); garagem pela luz do quarto 2 (curto); QD -> quarto 2, QD -> circulação e
+    circulação -> banho com 2 eletrodutos; nenhum passa de 4 circuitos; iluminação toda 1,5 mm².
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

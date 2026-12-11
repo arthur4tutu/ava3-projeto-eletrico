@@ -166,10 +166,10 @@ class FiacaoPlanta(Fiacao):
         cômodo; pontos: {cômodo: [ponto]} (tipo T/S/L, b = bloco)."""
         avisos = []
         b_de = {"QD": qd, **hubs}
-        trechos = [dict(b0=b_de[p], b2=b_de[f], pai=p, filho=f, trecho=f"{p} -> {f}")
-                   for p, f in arvore]
+        trechos = [dict(b0=b_de[p], b2=b_de[f], pai=p, filho=f, trecho=rot, cs=cs)
+                   for p, f, rot, cs in arvore]
         bocas_tronco = {k: 0 for k in hubs}
-        for p, f in arvore:
+        for p, f, _, _ in arvore:
             bocas_tronco[f] += 1
             if p != "QD":
                 bocas_tronco[p] += 1
@@ -473,15 +473,69 @@ def arvore_setores(qd, hubs_p, circs_hub, nsaidas, circs):
     return melhor[1]
 
 
+def tolerancia(cs, circs):
+    """Quantos circuitos podem ir juntos no mesmo eletroduto sem nenhum deles subir a bitola."""
+    n = 12
+    for c in cs:
+        k = 1
+        while k < 12 and passa(circs[c], circs[c]["fio"], fca_de(k + 1)):
+            k += 1
+        n = min(n, k)
+    return n
+
+
+def condutos(arestas, circs_hub, circs):
+    """Arthur, 11/12/2026 ("2 eletrodutos"): o tronco vai de luminária em luminária pelo caminho
+    curto; se um trecho levaria mais circuitos do que eles aguentam juntos (I_P < I_D < I_C com
+    o FCA do trecho), o trecho vira 2 ou mais eletrodutos LADO A LADO entre as mesmas caixas,
+    cada um com o seu pacote. Devolve [(pai, filho, [circuitos])]."""
+    filhos = {}
+    for a, b in arestas:
+        filhos.setdefault(a, []).append(b)
+    memo = {}
+
+    def sub(n):
+        if n not in memo:
+            out = set(circs_hub[n])
+            for k in filhos.get(n, []):
+                out |= sub(k)
+            memo[n] = out
+        return memo[n]
+
+    def partes(n):
+        if len(sub(n)) <= tolerancia(sub(n), circs):
+            return [sub(n)]
+        out = [set(circs_hub[n])]
+        for k in filhos.get(n, []):
+            out += partes(k)
+        return out
+    saida = []
+    for a, b in arestas:
+        itens = [set(circs_hub[b])] + [x for k in filhos.get(b, []) for x in partes(k)]
+        itens.sort(key=len, reverse=True)
+        caixas_ = []
+        for it in itens:
+            for cx in caixas_:
+                u = cx | it
+                if len(u) <= tolerancia(u, circs):
+                    cx |= it
+                    break
+            else:
+                caixas_.append(set(it))
+        for cx in caixas_:
+            saida.append((a, b, sorted(cx)))
+    return saida
+
+
 def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
     """Nota da árvore do tronco (menor = melhor):
     1) circuito sem bitola na tabela; 2) bola acima de 8 bocas / QD sem saída;
     3) ILUMINAÇÃO que teria de subir de 1,5 mm² (Arthur, 11/12/2026: "divida" os troncos
     para a iluminação continuar em 1,5); 4) outras bitolas que sobem; 5) trecho mais cheio;
     6) comprimento total."""
-    carga = carga_trechos(arestas, circs_hub)
+    cds = condutos(arestas, circs_hub, circs)
     pior_c = {}
-    for cs in carga.values():
+    for _, _, cs in cds:
         for c in cs:
             pior_c[c] = max(pior_c.get(c, 0), len(cs))
     fora = sobe_luz = sobe = 0
@@ -495,13 +549,26 @@ def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
             else:
                 sobe += 1
     grau = {}
-    for a, b in arestas:
+    for a, b, _ in cds:
         grau[a] = grau.get(a, 0) + 1
         grau[b] = grau.get(b, 0) + 1
     estouro = sum(max(0, grau.get(h, 0) + bocas_proprias[h] - 8) for h in bocas_proprias)
     estouro += max(0, grau.get("QD", 0) - nsaidas) * 10
+    # caminho CURTO (pedido do Arthur): comprimento de cada trecho + meio comprimento de cada
+    # eletroduto a mais lado a lado
     comp = sum(math.dist(pos[a], pos[b]) for a, b in arestas)
-    return (fora, estouro, sobe_luz, sobe, max(len(cs) for cs in carga.values()), comp)
+    comp += 0.5 * (sum(math.dist(pos[a], pos[b]) for a, b, _ in cds) - comp)
+
+    def d_seg(p, a, b):
+        ax, ay = b[0] - a[0], b[1] - a[1]
+        t = max(0, min(1, ((p[0] - a[0]) * ax + (p[1] - a[1]) * ay) / ((ax * ax + ay * ay) or 1)))
+        return math.dist(p, (a[0] + t * ax, a[1] + t * ay))
+    # tronco que passa do lado de outra luminária sem entrar nela (o desenho dá a volta nela:
+    # "fio grande indo pra longe", Arthur 11/12/2026) -> conta 3 m a mais
+    for a, b in arestas:
+        if any(d_seg(pos[h], pos[a], pos[b]) < 120 for h in bocas_proprias if h not in (a, b)):
+            comp += 300
+    return (fora, estouro, sobe_luz, sobe, comp, max(len(cs) for _, _, cs in cds))
 
 
 def melhorar_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
@@ -700,12 +767,33 @@ def main():
             if melhor is None or nota < melhor[1]:
                 melhor = (arv, nota, ent, ch)
     arvore, nota, entrada_jardim, circs_hub = melhor
+    if os.environ.get("TESTE_ARVORE"):
+        pai = {b: a for a, b in arvore}
+        for par in os.environ["TESTE_ARVORE"].split(";"):
+            a, b = par.split(">")
+            pai[b] = a
+        ar2 = [(p, h) for h, p in pai.items()]
+        bp = dict(bocas_proprias)
+        if jardim:
+            bp[entrada_jardim] += 1
+        print("  TESTE", ar2, chave_arvore(ar2, pos, circs_hub, circs, bp, n_saidas))
+        for (a, b), cs in carga_trechos(ar2, circs_hub).items():
+            print("   ", a, "->", b, cs)
     print("  pontos por bola:", bocas_proprias, "| jardim entra por:", entrada_jardim, "| estouro:", nota[1])
     print(f"  árvore do tronco: iluminação subindo bitola = {nota[2]}, outras = {nota[3]}, "
-          f"trecho mais cheio = {nota[4]} circuitos, {nota[5] / 100:.1f} m")
-    carga = carga_trechos(arvore, circs_hub)
+          f"eletroduto mais cheio = {nota[5]} circuitos, {nota[4] / 100:.1f} m")
+    cds = condutos(arvore, circs_hub, circs)
+    conta = {}
+    for a, b, cs in cds:
+        conta[(a, b)] = conta.get((a, b), 0) + 1
+    vistos_ = {}
+    trechos = []
+    for a, b, cs in cds:
+        vistos_[(a, b)] = vistos_.get((a, b), 0) + 1
+        rot = f"{a} -> {b}" + (f" ({vistos_[(a, b)]}/{conta[(a, b)]})" if conta[(a, b)] > 1 else "")
+        trechos.append((a, b, rot, cs))
     pior = {}
-    for cs in carga.values():
+    for _, _, cs in cds:
         for c in cs:
             pior[c] = max(pior.get(c, 0), len(cs))
     # bitola pelo FCA do traçado (CLAUDE.md, sequência de cálculo, passo 4): sobe a bitola
@@ -720,9 +808,9 @@ def main():
             circs[c]["fio"] = b
     f.sec = {n: c["fio"] for n, c in circs.items()}
     print("Tronco (do QD, de luminária em luminária):")
-    for pai, filho in arvore:
-        print(f"  {pai} -> {filho}")
-    azuis, amarelos, bocas, avisos = f.planejar_planta(qd, hubs, arvore, pontos)
+    for _, _, rot, cs in trechos:
+        print(f"  {rot}: {cs}")
+    azuis, amarelos, bocas, avisos = f.planejar_planta(qd, hubs, trechos, pontos)
     for av in avisos:
         print("  planejamento:", av)
 
@@ -741,7 +829,7 @@ def main():
     no_trecho = {}
     for t in azuis:
         B = f.ligar(t["geo"], AZUL)
-        cs = sorted(set().union(*(circs_hub[n] for n in abaixo(t["filho"]))))
+        cs = t["cs"]
         no_trecho[t["trecho"]] = cs
         t["B"] = B
         print(f"  tronco {t['trecho']:<30} {len(cs)} circuito(s): {cs}"

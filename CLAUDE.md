@@ -480,7 +480,13 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   Face de parede desenhada em outra layer (AVA3: cozinha na TEXTO ELETRICO) é
   recuperada: linha comprida paralela a uma parede, a 5–30 cm dela.
   Correção do Arthur (10/12/2026): "os X estão desproporcionais" — a diagonal
-  nunca pode sair do cômodo nem passar por cima de parede.)
+  nunca pode sair do cômodo nem passar por cima de parede.
+  PRECISÃO: cada lado do X é levado para a coordenada EXATA da face da parede no
+  DXF (ou da ponta da parede, no lado aberto); a conferência imprime o lado a lado
+  e só passa com o cruzamento a 0,0 mm da luz. As diagonais ficam no DXF na layer
+  "CONFERENCIA DIAGONAIS" (não imprime) para o Arthur conferir no AutoCAD.
+  Casa média: 16 de 16 luzes a 0,0 mm das do programa da casa (com
+  --duas-luzes SALA COZINHA, que divide ao meio no lado maior).)
   Garagem é área molhável: 1 TUG de 600 W (decisão do Arthur, 10/12/2026).
   Vaso sanitário (bloco VASO/BACIA) num espaço sem nome de banheiro = BANHEIRO.
   a 30 cm dos cantos e fora do giro das portas; banheiro: 1 TUG de 600 W no meio

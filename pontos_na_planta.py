@@ -33,6 +33,7 @@ H_TEXTO_LUZ_CM = 5.4
 H_POT_TOMADA_CM = 4.03
 LAYER_PONTOS = "PONTOS ELÉTRICOS"
 LAYER_TEXTO = "TEXTO ELETRICO"
+LAYER_DIAGONAIS = "CONFERENCIA DIAGONAIS"   # não imprime
 FOLGA_CANTO_CM = 30          # tomada longe do canto
 FOLGA_PORTA_CM = 15          # além da abertura da porta
 
@@ -104,6 +105,65 @@ def retangulo_principal(g, m=100.0):
     # nichos (vão de porta, fresta) fora: senão o maior retângulo os ignora mas a
     # simplificação dos degraus de 1 cm atrapalha
     return maior_retangulo(g.simplify(0.01 * m), m)
+
+
+def encostar_nas_paredes(ret, paredes, m=100.0, comodo=None):
+    """Leva cada lado do retângulo para a coordenada EXATA da face da parede no DXF do
+    arquiteto (a geometria do cômodo passa por buffers de 1,5 cm e arredondamentos).
+    Lado sem parede (frente da garagem): vai até a PONTA exata das paredes laterais.
+    Devolve o retângulo e, para cada lado, quanto ele andou (em mm) e a origem."""
+    x0, y0, x1, y1 = ret
+    busca = 0.06 * m   # até 6 cm: o cômodo passa por buffers de 1,5 cm (canto inclinado anda mais)
+    lados = {}
+
+    def segs(vertical):
+        for (p, q) in paredes:
+            (px, py), (qx, qy) = p, q
+            if vertical and abs(px - qx) < 1e-6 * m:
+                yield px, min(py, qy), max(py, qy)
+            elif not vertical and abs(py - qy) < 1e-6 * m:
+                yield py, min(px, qx), max(px, qx)
+
+    def ajusta(valor, vertical, a, b, baixo):
+        """baixo=True: lado esquerdo/de baixo (a parede está em valor ou ANTES dele);
+        baixo=False: lado direito/de cima (a parede está em valor ou DEPOIS dele)."""
+        fora = lambda c: (valor - c) if baixo else (c - valor)
+        # 1) a face da parede que corre junto a esse lado, para fora do retângulo
+        cand = []
+        for c, lo, hi in segs(vertical):
+            sob0, sob1 = max(lo, a), min(hi, b)
+            if not (-0.10 * m <= fora(c) <= 0.20 * m and sob1 - sob0 > 0.10 * (b - a)):
+                continue
+            # é a face que OLHA para o cômodo: 2 cm para dentro é cômodo, 2 cm para fora não
+            t = (sob0 + sob1) / 2
+            dentro_d = 0.02 * m if baixo else -0.02 * m
+            pi = Point(c + dentro_d, t) if vertical else Point(t, c + dentro_d)
+            po = Point(c - dentro_d, t) if vertical else Point(t, c - dentro_d)
+            if comodo is None or (comodo.contains(pi) and not comodo.contains(po)):
+                cand.append(c)
+        if cand:
+            return min(cand, key=lambda c: abs(fora(c))), "parede"
+        # 2) lado aberto (frente da garagem): a ponta exata das paredes que chegam nele
+        pontas = []
+        for (p, q) in paredes:
+            for (px, py) in (p, q):
+                c, t = (px, py) if vertical else (py, px)
+                if abs(c - valor) <= busca and a - busca <= t <= b + busca:
+                    pontas.append(c)
+        if pontas:
+            return min(pontas, key=lambda c: abs(c - valor)), "ponta de parede"
+        # 3) divisa sem parede na linha de uma parede (cozinha/jantar pela mureta)
+        cand = [c for c, lo, hi in segs(vertical) if abs(c - valor) <= 0.10 * m]
+        if cand:
+            return min(cand, key=lambda c: abs(c - valor)), "linha da parede"
+        return valor, "sem referência"
+    nx0, o0 = ajusta(x0, True, y0, y1, True)
+    nx1, o1 = ajusta(x1, True, y0, y1, False)
+    ny0, o2 = ajusta(y0, False, x0, x1, True)
+    ny1, o3 = ajusta(y1, False, x0, x1, False)
+    lados = {"esquerda": (abs(nx0 - x0) / m * 1000, o0), "direita": (abs(nx1 - x1) / m * 1000, o1),
+             "baixo": (abs(ny0 - y0) / m * 1000, o2), "cima": (abs(ny1 - y1) / m * 1000, o3)}
+    return (nx0, ny0, nx1, ny1), lados
 
 
 def centro_luz(g, m=100.0):
@@ -179,7 +239,10 @@ def main():
     ap.add_argument("--janela", nargs=4, type=float, metavar=("X1", "Y1", "X2", "Y2"))
     ap.add_argument("--layer-paredes", action="append")
     ap.add_argument("--saida", default="saida")
+    ap.add_argument("--duas-luzes", nargs="*", default=[], metavar="CÔMODO",
+                    help="cômodos com 2 luminárias (ex.: SALA COZINHA)")
     a = ap.parse_args()
+    duas = {ip.sem_acento(n) for n in a.duas_luzes}
 
     resultado, extra = ip.montar(a.dxf, a.janela, a.layer_paredes)
     doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
@@ -193,11 +256,13 @@ def main():
         imp = Importer(ezdxf.readfile(REF_AVA3), doc)
         imp.import_blocks(falta)
         imp.finalize()
-    for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152)):
+    for nome, cor in ((LAYER_PONTOS, 140), (LAYER_TEXTO, 152), (LAYER_DIAGONAIS, 30)):
         if nome not in doc.layers:
             doc.layers.add(nome, color=cor)
+    doc.layers.get(LAYER_DIAGONAIS).dxf.plot = 0
     ms = doc.modelspace()
 
+    conferencia = []
     print(f"{'CÔMODO':<22} LUZ      TOMADAS")
     n_luz = n_tom = 0
     figura = []
@@ -209,16 +274,33 @@ def main():
         if pv["tipo"] == "externo":
             print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
             continue
-        # luminária
-        cx, cy = centro_luz(g, m)
-        ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
-            "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
-            "zscale": ESC_LUZ_CM * esc})
-        r = 0.25 * ESC_LUZ_CM * esc
-        ms.add_text(f"{pv['iluminacao_W']}W", height=H_TEXTO_LUZ_CM * esc, dxfattribs={
-            "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
-        n_luz += 1
-        figura.append(("L", cx, cy, f"{pv['iluminacao_W']}W"))
+        # luminária(s): macete do Arthur. Cômodo marcado com --duas-luzes: divide ao meio
+        # no lado maior e faz o X em cada metade (CLAUDE.md)
+        ret, lados = encostar_nas_paredes(retangulo_principal(g, m), paredes, m, g)
+        rets = [ret]
+        if ip.sem_acento(c["nome_final"] or "") in duas:
+            x0, y0, x1, y1 = ret
+            if x1 - x0 >= y1 - y0:
+                xm = (x0 + x1) / 2
+                rets = [(x0, y0, xm, y1), (xm, y0, x1, y1)]
+            else:
+                ym = (y0 + y1) / 2
+                rets = [(x0, y0, x1, ym), (x0, ym, x1, y1)]
+        for rr in rets:
+            cx, cy = (rr[0] + rr[2]) / 2, (rr[1] + rr[3]) / 2
+            conferencia.append((c["nome_final"], rr, lados, (cx, cy)))
+            # as 2 diagonais ficam no DXF numa layer que não imprime, para conferir no AutoCAD
+            for (p1, p2) in (((rr[0], rr[1]), (rr[2], rr[3])), ((rr[0], rr[3]), (rr[2], rr[1]))):
+                ms.add_line(p1, p2, dxfattribs={"layer": LAYER_DIAGONAIS})
+            ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
+                "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
+                "zscale": ESC_LUZ_CM * esc})
+            r = 0.25 * ESC_LUZ_CM * esc
+            pot = pv["iluminacao_W"] // len(rets)
+            ms.add_text(f"{pot}W", height=H_TEXTO_LUZ_CM * esc, dxfattribs={
+                "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+            n_luz += 1
+            figura.append(("L", cx, cy, f"{pot}W"))
         # tomadas
         trechos = trechos_livres(g, tinta, portas, m)
         if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
@@ -243,6 +325,22 @@ def main():
         aviso = f"  ! {falt} sem lugar livre" if falt > 0 else ""
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
               f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
+
+    # conferência: cada canto do X tem de cair na face exata da parede (ou na ponta dela)
+    print("\nConferência das diagonais (cada lado do X na face da parede do DXF):")
+    ruim = 0
+    for nome, ret, lados, (cx, cy) in conferencia:
+        x0, y0, x1, y1 = ret
+        # o cruzamento das diagonais tem de ser o ponto de inserção da luminária
+        d1 = LineString([(x0, y0), (x1, y1)])
+        d2 = LineString([(x0, y1), (x1, y0)])
+        cruz = d1.intersection(d2)
+        erro_cruz = math.hypot(cruz.x - cx, cruz.y - cy) / m * 1000
+        txt = ", ".join(f"{k}: {o}" for k, (_, o) in lados.items())
+        falha = any(o == "sem referência" for _, o in lados.values()) or erro_cruz > 0.5
+        ruim += falha
+        print(f"  {'!' if falha else 'ok'} {nome:<20} cruzamento x luz: {erro_cruz:.1f} mm | {txt}")
+    print(f"  {'tudo certo' if not ruim else str(ruim) + ' cômodo(s) para conferir'}")
 
     os.makedirs(a.saida, exist_ok=True)
     base = os.path.join(a.saida, os.path.splitext(os.path.basename(a.dxf))[0] + "_pontos")

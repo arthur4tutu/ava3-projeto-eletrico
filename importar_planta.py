@@ -38,7 +38,9 @@ CHAVES_JANELA = ("ESQUADRIA", "JANELA", "WINDOW", "PEITORIL", "A-GLAZ", "VIDRO")
 # layers que nunca têm parede (móveis, louças, paisagismo...) — usadas ao procurar face de
 # parede desenhada na layer errada
 CHAVES_NAO_PAREDE = ("MOVE", "MOBIL", "FURN", "SOFA", "ELETRODOM", "SANIT", "LOUCA", "BANCADA",
-                     "PAISAG", "TELHADO", "COTA", "DIM", "HATCH", "VEGET", "PISO")
+                     "PAISAG", "TELHADO", "COTA", "DIM", "HATCH", "VEGET", "PISO",
+                     "ELETRODUTO", "TUBULACAO", "ELTEX", "ELAUX", "LEGENDA", "CARIMBO",
+                     "MOLDURA", "QUADRO")
 CHAVES_TEXTO = ("TEXTO", "TEXT", "NOME", "AMBIENTE", "A-ANNO", "ROOM")
 
 # nomes de cômodo conhecidos (para separar o nome do cômodo de outros textos)

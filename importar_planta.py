@@ -35,6 +35,10 @@ from shapely.ops import unary_union
 CHAVES_PAREDE = ("PAREDE", "WALL", "ALVENARIA", "ALV", "A-WALL", "MURO")
 CHAVES_PORTA = ("PORTA", "DOOR", "A-DOOR")
 CHAVES_JANELA = ("ESQUADRIA", "JANELA", "WINDOW", "PEITORIL", "A-GLAZ", "VIDRO")
+# layers que nunca têm parede (móveis, louças, paisagismo...) — usadas ao procurar face de
+# parede desenhada na layer errada
+CHAVES_NAO_PAREDE = ("MOVE", "MOBIL", "FURN", "SOFA", "ELETRODOM", "SANIT", "LOUCA", "BANCADA",
+                     "PAISAG", "TELHADO", "COTA", "DIM", "HATCH", "VEGET", "PISO")
 CHAVES_TEXTO = ("TEXTO", "TEXT", "NOME", "AMBIENTE", "A-ANNO", "ROOM")
 
 # nomes de cômodo conhecidos (para separar o nome do cômodo de outros textos)
@@ -108,7 +112,7 @@ def ler(caminho, janela=None, layer_paredes=None):
     def dentro(x, y):
         return janela is None or (janela[0] <= x <= janela[2] and janela[1] <= y <= janela[3])
 
-    paredes, janelas, portas, textos, batentes, vasos = [], [], [], [], [], []
+    paredes, janelas, portas, textos, batentes, vasos, outras = [], [], [], [], [], [], []
     for e in ms:
         lay = e.dxf.layer
         t = e.dxftype()
@@ -153,11 +157,15 @@ def ler(caminho, janela=None, layer_paredes=None):
                 for a, b in segmentos(e):
                     if dentro(*a) or dentro(*b):
                         batentes.append((a, b))
-    return doc, paredes, janelas, portas, textos, batentes, vasos
+        elif t == "LINE" and not layer_tem(lay, CHAVES_NAO_PAREDE):
+            for a, b in segmentos(e):
+                if dentro(*a) or dentro(*b):
+                    outras.append((a, b))
+    return doc, paredes, janelas, portas, textos, batentes, vasos, outras
 
 
 def montar(caminho, janela=None, layer_paredes=None):
-    doc, paredes, janelas, arcos, textos, batentes, vasos = ler(caminho, janela, layer_paredes)
+    doc, paredes, janelas, arcos, textos, batentes, vasos, outras = ler(caminho, janela, layer_paredes)
     if not paredes:
         sys.exit("Nenhuma parede encontrada. Use --layer-paredes com o nome da layer das paredes.")
 
@@ -168,6 +176,14 @@ def montar(caminho, janela=None, layer_paredes=None):
     m = unidade(doc, [c for c in curtos if c < curtos[len(curtos) // 2]] or curtos)
     tol = 0.015 * m                  # 1,5 cm: fecha furinhos entre linhas que quase se tocam
     esp_max = ESPESSURA_MAX_PAREDE * m
+
+    # face de parede desenhada na layer errada (no AVA3, a face interna da parede da
+    # cozinha estava na layer TEXTO ELETRICO): linha comprida, paralela a uma parede, a
+    # 5–30 cm dela e correndo junto com ela, é a outra face dessa parede
+    achadas = _faces_perdidas(linhas, outras, m)
+    if achadas:
+        linhas += achadas
+        paredes += [tuple(l.coords) for l in achadas]
 
     tinta_paredes = unary_union([l.buffer(tol, cap_style=2) for l in linhas])
     # batente da porta (traços curtos e arquinhos da layer de portas) fecha a fresta entre a
@@ -277,7 +293,12 @@ def montar(caminho, janela=None, layer_paredes=None):
     for c in sorted(comodos, key=lambda c: (-c["geo"].centroid.y, c["geo"].centroid.x)):
         g = c["geo"]
         if g.geom_type != "Polygon":
-            g = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
+            polys = [q for q in getattr(g, "geoms", [g]) if q.geom_type == "Polygon"]
+            if not polys:
+                continue
+            g = max(polys, key=lambda q: q.area)
+        if g.area / m ** 2 < AREA_MIN_COMODO:
+            continue
         nome = c["nome"] or "SEM NOME"
         nomes_usados[nome] = nomes_usados.get(nome, 0) + 1
         if nomes_usados[nome] > 1 or sum(1 for d in comodos if (d["nome"] or "SEM NOME") == nome) > 1:
@@ -342,6 +363,33 @@ def previsao(nome, area, perim):
         tugs = [100] * qt
         obs = "1 TUG a cada 5 m de perímetro"
     return {"tipo": "interno", "iluminacao_W": luz, "tugs": tugs, "obs": obs}
+
+
+def _faces_perdidas(linhas, outras, m):
+    novas = []
+    for a, b in outras:
+        c = LineString([a, b])
+        if c.length < 1.0 * m:
+            continue
+        ux, uy = (b[0] - a[0]) / c.length, (b[1] - a[1]) / c.length
+        for w in linhas:
+            if w.length < 0.5 * m:
+                continue
+            (p, q) = w.coords[0], w.coords[-1]
+            wx, wy = (q[0] - p[0]) / w.length, (q[1] - p[1]) / w.length
+            if abs(ux * wy - uy * wx) > 0.02:          # não é paralela
+                continue
+            d = abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux)   # distância entre as retas
+            if not 0.05 * m <= d <= 0.30 * m:
+                continue
+            # correm juntas: a projeção da linha sobre a parede cobre a maior parte dela
+            t1 = (a[0] - p[0]) * wx + (a[1] - p[1]) * wy
+            t2 = (b[0] - p[0]) * wx + (b[1] - p[1]) * wy
+            sob = min(max(t1, t2), w.length) - max(min(t1, t2), 0)
+            if sob >= 0.7 * c.length:
+                novas.append(c)
+                break
+    return novas
 
 
 def _juntar_linhas(textos):

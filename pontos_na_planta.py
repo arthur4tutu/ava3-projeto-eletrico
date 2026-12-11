@@ -38,9 +38,10 @@ FOLGA_PORTA_CM = 15          # além da abertura da porta
 
 
 def faces_principais(g, m=100.0):
-    """As 4 paredes principais do cômodo (face interna): em cada lado (esquerda, direita,
-    baixo, cima), a linha reta onde a parede é MAIS COMPRIDA. Assim o vão da porta, a
-    fresta da janela e a ponta de parede (trechos curtos) não puxam a diagonal."""
+    """As 4 paredes principais do cômodo (face interna): de cada lado (esquerda,
+    direita, baixo, cima), a parede reta MAIS COMPRIDA. O vão da porta, a fresta da
+    janela, a ponta de parede e o canto chanfrado (trechos curtos) não puxam a diagonal:
+    num canto chanfrado a diagonal vai até onde as duas paredes se encontrariam."""
     tol = 0.02 * m
     vert, horiz = {}, {}
     cs = list(g.exterior.coords)
@@ -54,20 +55,61 @@ def faces_principais(g, m=100.0):
     x0, y0, x1, y1 = g.bounds
     xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
 
-    def melhor(d, menor):
-        lado = {k: v for k, v in d.items() if (k * tol < (xm if d is vert else ym)) == menor}
+    def melhor(d, meio, menor):
+        lado = {k: v for k, v in d.items() if (k * tol < meio) == menor}
         return max(lado, key=lado.get) * tol if lado else None
-    esq, dir_ = melhor(vert, True), melhor(vert, False)
-    baixo, cima = melhor(horiz, True), melhor(horiz, False)
+    esq, dir_ = melhor(vert, xm, True), melhor(vert, xm, False)
+    baixo, cima = melhor(horiz, ym, True), melhor(horiz, ym, False)
     return (esq if esq is not None else x0, baixo if baixo is not None else y0,
             dir_ if dir_ is not None else x1, cima if cima is not None else y1)
 
 
+def maior_retangulo(g, m=100.0):
+    """Maior retângulo (eixos x/y) que cabe inteiro dentro do cômodo."""
+    from shapely.prepared import prep
+    from shapely.geometry import box as caixa
+    tol = 0.02 * m
+    dentro = prep(g.buffer(tol, join_style=2))
+
+    def valores(vs):
+        out = []
+        for v in sorted(vs):
+            if not out or v - out[-1] > tol:
+                out.append(v)
+        return out
+    xs = valores(c[0] for c in g.exterior.coords)
+    ys = valores(c[1] for c in g.exterior.coords)
+    melhor = None
+    for i, a in enumerate(xs):
+        for b in xs[i + 1:]:
+            for k, c in enumerate(ys):
+                for d in ys[k + 1:]:
+                    ar = (b - a) * (d - c)
+                    if (not melhor or ar > melhor[0]) and dentro.contains(caixa(a, c, b, d)):
+                        melhor = (ar, (a, c, b, d))
+    return melhor[1] if melhor else g.bounds
+
+
+def retangulo_principal(g, m=100.0):
+    """Cômodo só com paredes retas em x/y (retângulo ou L): o maior retângulo que cabe
+    nele (mesma regra do casa.py, aprovada pelo Arthur). Cômodo com parede inclinada ou
+    canto chanfrado: as 4 paredes principais (a diagonal vai até onde as paredes se
+    encontrariam)."""
+    tol = 0.02 * m
+    cs = list(g.exterior.coords)
+    inclinado = sum(math.hypot(x2 - x1, y2 - y1) for (x1, y1), (x2, y2) in zip(cs, cs[1:])
+                    if abs(x1 - x2) > tol and abs(y1 - y2) > tol)
+    if inclinado > 0.05 * g.length:
+        return faces_principais(g, m)
+    # nichos (vão de porta, fresta) fora: senão o maior retângulo os ignora mas a
+    # simplificação dos degraus de 1 cm atrapalha
+    return maior_retangulo(g.simplify(0.01 * m), m)
+
+
 def centro_luz(g, m=100.0):
-    """Macete do Arthur: cruzamento das diagonais do cômodo, de face interna a face
-    interna das paredes principais (o retângulo principal, se o cômodo for em L ou tiver
-    parede inclinada)."""
-    x0, y0, x1, y1 = faces_principais(g, m)
+    """Macete do Arthur: cruzamento das diagonais, de canto a canto das 4 paredes
+    principais do cômodo (face interna)."""
+    x0, y0, x1, y1 = retangulo_principal(g, m)
     return (x0 + x1) / 2, (y0 + y1) / 2
 
 

@@ -440,6 +440,81 @@ def arvore_setores(qd, hubs_p, circs_hub, nsaidas, circs):
     return melhor[1]
 
 
+def chave_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
+    """Nota da árvore do tronco (menor = melhor):
+    1) circuito sem bitola na tabela; 2) bola acima de 8 bocas / QD sem saída;
+    3) ILUMINAÇÃO que teria de subir de 1,5 mm² (Arthur, 11/12/2026: "divida" os troncos
+    para a iluminação continuar em 1,5); 4) outras bitolas que sobem; 5) trecho mais cheio;
+    6) comprimento total."""
+    carga = carga_trechos(arestas, circs_hub)
+    pior_c = {}
+    for cs in carga.values():
+        for c in cs:
+            pior_c[c] = max(pior_c.get(c, 0), len(cs))
+    fora = sobe_luz = sobe = 0
+    for c, n in pior_c.items():
+        cc = circs[c]
+        if bitola_para(cc, fca_de(n)) is None:
+            fora += 1
+        elif not passa(cc, cc["fio"], fca_de(n)):
+            if cc["tipo"].startswith("Ilumina"):
+                sobe_luz += 1
+            else:
+                sobe += 1
+    grau = {}
+    for a, b in arestas:
+        grau[a] = grau.get(a, 0) + 1
+        grau[b] = grau.get(b, 0) + 1
+    estouro = sum(max(0, grau.get(h, 0) + bocas_proprias[h] - 8) for h in bocas_proprias)
+    estouro += max(0, grau.get("QD", 0) - nsaidas) * 10
+    comp = sum(math.dist(pos[a], pos[b]) for a, b in arestas)
+    return (fora, estouro, sobe_luz, sobe, max(len(cs) for cs in carga.values()), comp)
+
+
+def melhorar_arvore(arestas, pos, circs_hub, circs, bocas_proprias, nsaidas):
+    """Busca local: troca o 'pai' de uma luminária (o QD ou outra luminária) enquanto a
+    nota melhorar. Assim o tronco se divide onde precisa, não só em fatias de ângulo."""
+    pai = {b: a for a, b in arestas}
+    hubs = list(pai)
+
+    def arestas_de(pai):
+        return [(p, h) for h, p in pai.items()]
+
+    def sub(h, pai):
+        out = {h}
+        mudou = True
+        while mudou:
+            mudou = False
+            for k, p in pai.items():
+                if p in out and k not in out:
+                    out.add(k)
+                    mudou = True
+        return out
+    atual = chave_arvore(arestas_de(pai), pos, circs_hub, circs, bocas_proprias, nsaidas)
+    melhorou = True
+    while melhorou:
+        melhorou = False
+        for h in hubs:
+            proibidos = sub(h, pai)
+            for novo in ["QD"] + hubs:
+                if novo in proibidos or novo == pai[h]:
+                    continue
+                teste = dict(pai)
+                teste[h] = novo
+                k = chave_arvore(arestas_de(teste), pos, circs_hub, circs, bocas_proprias, nsaidas)
+                if k < atual:
+                    pai, atual, melhorou = teste, k, True
+                    break
+    # ordem: do QD para fora (o desenho e o planejamento seguem do tronco para as pontas)
+    ordem, feitos = [], {"QD"}
+    while len(ordem) < len(pai):
+        for h, p in pai.items():
+            if p in feitos and h not in feitos:
+                ordem.append((p, h))
+                feitos.add(h)
+    return ordem, atual
+
+
 # ------------------------------------------------------------------------------ montagem
 def ler(doc):
     pts = []
@@ -553,8 +628,40 @@ def main():
             s.add(jardim[0]["circ"])
         return s
     circs_hub = {n: circs_comodo(n) for n in hubs}
-    n_saidas = len(f._portas(qd))
+    n_saidas = int(os.environ.get("SAIDAS_QD", len(f._portas(qd))))
     arvore = arvore_setores(qd, {n: b["ins"] for n, b in hubs.items()}, circs_hub, n_saidas, circs)
+    pos = {"QD": qd["ins"], **{n: b["ins"] for n, b in hubs.items()}}
+    bocas_proprias = {n: len(pontos.get(n, [])) for n in hubs}
+    import random
+    rnd = random.Random(7)
+    melhor = None
+    entradas = [entrada_jardim]
+    if jardim:
+        entradas = sorted(hubs, key=lambda n: min(math.dist(hubs[n]["ins"], j["p"]) for j in jardim))[:3]
+    for ent in entradas:
+        ch = {n: set(v) for n, v in circs_hub.items()}
+        if jardim:
+            for n in ch:
+                ch[n].discard(jardim[0]["circ"])
+            ch[ent].add(jardim[0]["circ"])
+        partidas = [arvore]
+        for _ in range(40):          # partidas aleatórias: cada luminária liga num nó já posto
+            ordem = list(hubs)
+            rnd.shuffle(ordem)
+            feitos, a = ["QD"], []
+            for h in ordem:
+                perto = sorted(feitos, key=lambda x: math.dist(pos[x], pos[h]))[:3]
+                pai = rnd.choice(perto)
+                a.append((pai, h))
+                feitos.append(h)
+            partidas.append(a)
+        for a in partidas:
+            arv, nota = melhorar_arvore(a, pos, ch, circs, bocas_proprias, n_saidas)
+            if melhor is None or nota < melhor[1]:
+                melhor = (arv, nota, ent, ch)
+    arvore, nota, entrada_jardim, circs_hub = melhor
+    print(f"  árvore do tronco: iluminação subindo bitola = {nota[2]}, outras = {nota[3]}, "
+          f"trecho mais cheio = {nota[4]} circuitos, {nota[5] / 100:.1f} m")
     carga = carga_trechos(arvore, circs_hub)
     pior = {}
     for cs in carga.values():

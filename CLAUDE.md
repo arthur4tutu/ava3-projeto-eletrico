@@ -610,9 +610,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
 - Etapa 6 (eletrodutos.py, 11/12/2026, 1ª versão): lê o _circuitos.dxf (circuitos.py agora grava
   circ/letra no XDATA de cada ponto e o quadro em _circuitos.json) e grava _eletrodutos.dxf/.png/.txt.
   - QD EMBUTIDO: corpo do bloco dentro da parede, aba na face, saídas para o cômodo.
-  - Tronco azul em SETORES: os cômodos são repartidos pelas saídas do QD (até 5, as do bloco);
-    cada setor encadeia as luminárias pela árvore mais curta. A repartição escolhida é a que
-    (1) não pede bitola fora da tabela, (2) sobe menos bitolas, (3) tem o trecho menos cheio.
+  - Tronco azul DIVIDIDO (Arthur, 11/12/2026: "divida" — iluminação fica em 1,5 mm²): a árvore
+    do tronco sai do QD (até 5 saídas, as do bloco) e é escolhida por busca (setores + troca de
+    "pai" de cada luminária + partidas aleatórias + entrada do jardim por 3 cômodos). Nota, nesta
+    ordem: bitola fora da tabela; bola > 8 bocas; ILUMINAÇÃO subindo de 1,5; outras bitolas
+    subindo; trecho mais cheio; comprimento. Todo trecho que leva circuito de iluminação em
+    1,5 mm² precisa ter no máximo 4 circuitos (17,5 x 0,65 x 0,94 = 10,69 A > 10 A).
+  - AVA3 com 5 saídas: o melhor possível deixa 1 iluminação (circuito 2, íntima) em 2,5 mm²;
+    com 6 saídas no QD ficam todas em 1,5 (SAIDAS_QD=6 só para teste: o bloco ainda não tem a
+    6ª boca — decisão do Arthur pendente).
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

@@ -515,6 +515,15 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     casal 1,58 m + criados-mudos), sem janela e sem porta/passagem; entre as que servem,
     a mais comprida e mais longe da porta. O 2º interruptor fica a 1,0 m do meio dessa
     parede (em cima do criado-mudo), do lado da porta. Sem parede assim: simples na porta.
+  - CAMA DESENHADA PELO ARQUITETO tem prioridade (pedido do Arthur, 10/12/2026): o
+    programa acha a cama nas linhas dos móveis (par de linhas paralelas de 1,80–2,20 m a
+    0,75–1,95 m uma da outra; cabeceira = ponta encostada na parede). O 2º interruptor
+    fica na parede da cabeceira, 25 cm além da lateral da cama (criado-mudo); com duas
+    camas, no meio delas. Só sem cama desenhada é que deduz a parede.
+  - MÓVEIS (armário, cama, bancada): tomada e interruptor NUNCA atrás nem em cima de
+    móvel. A área do armário inteiro conta (não só as linhas dos cabides). Em quarto com
+    cama, as 1ªs tomadas vão ao lado da cama (criado-mudo). Cômodo sem parede livre: o
+    programa avisa "sem lugar livre" e o Arthur decide (não força tomada no móvel).
 - DUAS LUZES no cômodo (pedido do Arthur): só quando a iluminação da NBR passa de
   300 W para uma lâmpada, OU o cômodo é muito comprido (lado maior ≥ 7,5 m e 2,5× a
   largura). Divide o cômodo ao meio no lado maior. --duas-luzes NOME força. (Limites

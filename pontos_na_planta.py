@@ -340,6 +340,119 @@ def no_giro(pt, c, folga, m):
     return abre - marg <= rel <= marg
 
 
+NAO_MOVEL = ("PARED", "WALL", "ALVEN", "PORT", "DOOR", "JANEL", "PEITOR", "ESQUAD", "ELETR",
+             "COTA", "TEXT", "PONTOS", "CONFERENCIA", "HACH", "EIXO")
+
+
+def linhas_de_movel(doc):
+    """Linhas retas dos móveis desenhados pelo arquiteto (qualquer layer que não seja
+    parede, porta, janela, cota, texto ou elétrica)."""
+    out = []
+    for e in doc.modelspace():
+        lay = ip.sem_acento(e.dxf.layer).upper()
+        if any(k in lay for k in NAO_MOVEL):
+            continue
+        t = e.dxftype()
+        if t == "LINE":
+            a, b = (e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)
+            if a != b:
+                out.append(LineString([a, b]))
+        elif t == "LWPOLYLINE":
+            pts = [(q[0], q[1]) for q in e.get_points()]
+            if e.closed and pts:
+                pts.append(pts[0])
+            out += [LineString([a, b]) for a, b in zip(pts, pts[1:]) if a != b]
+    return out
+
+
+def pegadas_de_movel(moveis, m):
+    """Área ocupada pelos móveis (armário inteiro, não só as linhas dos cabides): junta
+    as linhas próximas (15 cm) e preenche o miolo."""
+    from shapely.geometry import Polygon, MultiPolygon
+    if not moveis:
+        return Point(0, 0).buffer(0)
+    blob = unary_union([l.buffer(0.15 * m, cap_style=2) for l in moveis]).buffer(-0.12 * m)
+    partes = [Polygon(pg.exterior) for pg in getattr(blob, "geoms", [blob])
+              if pg.geom_type == "Polygon" and not pg.is_empty]
+    return unary_union(MultiPolygon(partes)) if partes else Point(0, 0).buffer(0)
+
+
+def camas_desenhadas(g, moveis, tinta, m):
+    """Camas que o arquiteto desenhou no cômodo: par de linhas paralelas de 1,80 a 2,20 m
+    (comprimento da cama), a 0,75–1,95 m uma da outra (solteiro a king), sem outra linha
+    comprida paralela no meio. Devolve [(cabeceira_meio, eixo_u_para_os_pés, largura)].
+    A cabeceira é a ponta encostada na parede."""
+    ls = [l for l in moveis if 1.80 * m <= l.length <= 2.20 * m and g.contains(l.centroid)]
+    camas = []
+    for i, a in enumerate(ls):
+        (ax, ay), (bx, by) = a.coords
+        ua = ((bx - ax) / a.length, (by - ay) / a.length)
+        for b in ls[i + 1:]:
+            (cx, cy), (dx, dy) = b.coords
+            ub = ((dx - cx) / b.length, (dy - cy) / b.length)
+            if abs(ua[0] * ub[1] - ua[1] * ub[0]) > 0.02:
+                continue
+            larg = a.distance(b) / m
+            if not 0.75 <= larg <= 1.95:
+                continue
+            t1 = (cx - ax) * ua[0] + (cy - ay) * ua[1]
+            t2 = (dx - ax) * ua[0] + (dy - ay) * ua[1]
+            lo, hi = sorted((t1, t2))
+            if min(hi, a.length) - max(lo, 0) < 1.7 * m:
+                continue
+            meio_a, meio_b = a.interpolate(0.5, normalized=True), b.interpolate(0.5, normalized=True)
+            entre = LineString([meio_a, meio_b])
+            if any(o is not a and o is not b and o.length > 1.5 * m and o.intersects(entre)
+                   and abs(ua[0] * (o.coords[1][1] - o.coords[0][1])
+                           - ua[1] * (o.coords[1][0] - o.coords[0][0])) / o.length < 0.02
+                   for o in ls):
+                continue                               # tem outra cama/linha no meio
+            # as duas pontas da cama (meio de cada lado curto)
+            p0 = Point((a.coords[0][0] + (b.coords[0][0] if t1 < t2 else b.coords[1][0])) / 2,
+                       (a.coords[0][1] + (b.coords[0][1] if t1 < t2 else b.coords[1][1])) / 2)
+            p1 = Point((a.coords[1][0] + (b.coords[1][0] if t1 < t2 else b.coords[0][0])) / 2,
+                       (a.coords[1][1] + (b.coords[1][1] if t1 < t2 else b.coords[0][1])) / 2)
+            if p0.distance(tinta) <= p1.distance(tinta):
+                cab, pes = p0, p1
+            else:
+                cab, pes = p1, p0
+            if cab.distance(tinta) > 0.25 * m:
+                continue                               # nenhuma ponta encosta em parede
+            L = cab.distance(pes) or 1
+            camas.append((cab, ((pes.x - cab.x) / L, (pes.y - cab.y) / L), larg))
+    # tira repetidas (mesma cama achada por linhas duplicadas)
+    unicas = []
+    for c in camas:
+        if all(c[0].distance(u[0]) > 0.3 * m for u in unicas):
+            unicas.append(c)
+    return unicas
+
+
+def interruptor_da_cama(g, camas, porta_q, assentar, m):
+    """2º interruptor do three-way ao lado da cama desenhada: em cima do criado-mudo, na
+    parede da cabeceira, 25 cm além da lateral da cama. Com duas camas, prefere o meio
+    entre elas; senão, o lado mais perto da porta."""
+    cands = []
+    for cab, (ux, uy), larg in camas:
+        vx, vy = -uy, ux                                # ao longo da cabeceira
+        for sg in (1, -1):
+            d = (larg / 2 + 0.25) * m
+            alvo = Point(cab.x + sg * vx * d, cab.y + sg * vy * d)
+            entre = any(o is not None and o[0] is not cab and alvo.distance(o[0]) < (o[2] / 2 + 0.6) * m
+                        for o in camas)
+            nota = alvo.distance(Point(porta_q)) / m - (3.0 if entre else 0)
+            cands.append((nota, alvo))
+    for _, alvo in sorted(cands, key=lambda t: t[0]):
+        sb = g.exterior.project(alvo)
+        p, nrm = ponto_e_direcao(g, sb, m)
+        if Point(p).distance(alvo) > 0.40 * m:
+            continue                                    # não caiu na parede da cabeceira
+        r = assentar(p, nrm)
+        if r is not None:
+            return r
+    return None
+
+
 def cabeceira(g, ents, tinta, tinta_janelas, assentar, m):
     """Quarto: deduz a parede da CABECEIRA da cama e devolve o lugar do 2º interruptor
     do three-way (ao lado da cama, sobre o criado-mudo).
@@ -382,7 +495,7 @@ def cabeceira(g, ents, tinta, tinta_janelas, assentar, m):
     return None, None
 
 
-def assentador(linhas, portas, g, raio, m, segs=()):
+def assentador(linhas, portas, g, raio, m, segs=(), moveis=None):
     """Encosta o interruptor na FACE da parede (o círculo fica todo fora da parede e
     toca a face) e recusa o lugar se o círculo tocar outra parede ou cair no giro da
     porta. Devolve (ponto de inserção, normal) ou None."""
@@ -411,6 +524,8 @@ def assentador(linhas, portas, g, raio, m, segs=()):
             return None
         if c.buffer(raio * 0.98).intersects(linhas):
             return None                                   # entra na parede
+        if moveis is not None and not moveis.is_empty and c.distance(moveis) < raio + 0.01 * m:
+            return None                                   # atrás de móvel (armário, cama...)
         for pt in portas:
             if no_giro(pt, c, raio + 0.02 * m, m):
                 return None                               # no giro da folha da porta
@@ -418,13 +533,17 @@ def assentador(linhas, portas, g, raio, m, segs=()):
     return f
 
 
-def trechos_livres(g, tinta, portas, m, evitar=()):
+def trechos_livres(g, tinta, portas, m, evitar=(), moveis=None, folga_movel=0.25, folga_int=0.25):
     """Pedaços da borda do cômodo onde cabe tomada: encostados em parede, longe dos
     cantos e das portas."""
     borda = g.exterior
     passo = 0.05 * m
     n = max(2, int(borda.length / passo))
-    proibido = [Point(e).buffer(0.25 * m) for e in evitar]   # interruptores já postos
+    proibido = [Point(e).buffer(folga_int * m) for e in evitar]   # interruptores já postos
+    if moveis is not None and not moveis.is_empty:
+        perto = moveis.intersection(g.buffer(0.10 * m))
+        if not perto.is_empty:
+            proibido.append(perto.buffer(folga_movel * m))   # móvel junto da parede (armário, cama)
     for p in portas:
         (hx, hy), (qx, qy) = p["dobradica"], p["ponta"]
         r = p["largura"] * m
@@ -493,6 +612,9 @@ def main():
     doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
     tinta = extra[10]
     segs_parede = _segmentos_retos(paredes)
+    moveis = linhas_de_movel(doc)
+    moveis_u = pegadas_de_movel(moveis, m)
+    moveis_tudo = unary_union([moveis_u] + moveis) if moveis else moveis_u
     linhas_parede = unary_union([LineString(pp) for pp in paredes if pp[0] != pp[1]])
     tinta_janelas = unary_union([LineString(j) for j in janelas if j[0] != j[1]] or [Point(0, 0)])
     esc = m / 100.0      # desenho em cm -> 1; em m -> 0,01; em mm -> 10
@@ -579,6 +701,7 @@ def main():
         ents = entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
         nome_s = ip.sem_acento(c["nome_final"] or "")
         cab = None
+        camas = []
         if any(k in nome_s for k in CIRCULACAO) and len(ents) >= 2:
             # passagem: liga numa ponta e desliga na outra (three-way nas 2 entradas mais longe)
             # uma ponta é a entrada vinda da sala/jantar (quem chega acende), a outra é a
@@ -615,8 +738,14 @@ def main():
             bloco = "ADCE_INTS1"
             if any(k in nome_s for k in QUARTOS) and not any(k in nome_s for k in ("BANH", "WC")):
                 # quarto: three-way porta + cabeceira (CLAUDE.md). A cama é deduzida.
-                cab, _ = cabeceira(g, escolha, tinta, tinta_janelas,
-                                   assentador(linhas_parede, portas, g, raio_int, m, segs_parede), m)
+                ass_c = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_tudo)
+                camas = camas_desenhadas(g, moveis, tinta, m)
+                cab = interruptor_da_cama(g, camas, escolha[0][1], ass_c, m) if camas else None
+                if cab is not None:
+                    print(f"  {c['nome_final']}: cabeceira lida da cama desenhada "
+                          f"({len(camas)} cama(s))")
+                else:
+                    cab, _ = cabeceira(g, escolha, tinta, tinta_janelas, ass_c, m)
                 if cab is not None:
                     bloco = "ADCE_INTP1"
                 else:
@@ -655,7 +784,7 @@ def main():
                 if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
                     nx_, ny_ = -nx_, -ny_
                 direcao = (nx_, ny_)
-            ass = assentador(linhas_parede, portas, g, raio_int, m, segs_parede)
+            ass = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_tudo)
             lugar = lugar_interruptor(g, vao, Q, tinta, m, direcao, ass,
                                       raio_max=1.20 if direcao else 0.60)
             if lugar is None and direcao is None:
@@ -696,13 +825,59 @@ def main():
             print(f"  ! {c['nome_final']}: sem porta nem passagem achada — interruptor a definir")
 
         # tomadas
-        trechos = trechos_livres(g, tinta, portas, m, [(f[1], f[2]) for f in figura if f[0] == "S"])
+        ints_aqui = [(f[1], f[2]) for f in figura if f[0] == "S"]
+        # móveis do arquiteto: tomada nunca atrás de armário/cama. Em quarto com cama
+        # desenhada, as primeiras tomadas vão AO LADO DA CAMA (criado-mudo).
+        pegadas_cama = [pg for pg in getattr(moveis_u, "geoms", [moveis_u])
+                        if any(pg.buffer(0.05 * m).contains(cb[0]) or pg.distance(cb[0]) < 0.1 * m
+                               for cb in camas)] if camas else []
+        sem_camas = moveis_u.difference(unary_union(pegadas_cama)) if pegadas_cama else moveis_u
+        trechos_sc = trechos_livres(g, tinta, portas, m, ints_aqui, sem_camas)
+        borda = g.exterior
+        posicoes_cama = []
+        for cab_p, (ux, uy), larg in camas:
+            vx, vy = -uy, ux
+            for sg in (1, -1):
+                alvo = Point(cab_p.x + sg * vx * (larg / 2 + 0.25) * m,
+                             cab_p.y + sg * vy * (larg / 2 + 0.25) * m)
+                sb = borda.project(alvo)
+                if borda.interpolate(sb).distance(alvo) > 0.4 * m:
+                    continue
+                if not any(a <= sb <= b for a, b in trechos_sc):
+                    continue
+                if any(abs(sb - o) < 0.5 * m for o in posicoes_cama):
+                    continue
+                if pegadas_cama and borda.interpolate(sb).distance(unary_union(pegadas_cama)) < 0.08 * m:
+                    continue
+                posicoes_cama.append(sb)
+        posicoes_cama = posicoes_cama[:len(pv["tugs"])]
+        trechos = trechos_livres(g, tinta, portas, m,
+                                 ints_aqui + [tuple(borda.interpolate(sb).coords[0]) for sb in posicoes_cama],
+                                 moveis_u)
+        if sum(b - a for a, b in trechos) < 0.2 * m * (len(pv["tugs"]) - len(posicoes_cama)):
+            # cômodo cheio de móveis: aceita a tomada logo abaixo/ao lado do interruptor
+            # (caixa 4x2 vizinha) e encostada no móvel, mas nunca atrás dele
+            trechos = trechos_livres(g, tinta, portas, m,
+                                     [tuple(borda.interpolate(sb).coords[0]) for sb in posicoes_cama],
+                                     moveis_u, 0.15, 0.12)
+            trechos = [(a, b) for a, b in trechos
+                       if all(Point(borda.interpolate((a + b) / 2)).distance(Point(e)) > 0.12 * m
+                              for e in ints_aqui)]
         if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
             # banheiro: 1 TUG no meio da maior parede livre (junto ao lavatório: conferir)
             maior = max(trechos, key=lambda t: t[1] - t[0]) if trechos else None
             posicoes = [(maior[0] + maior[1]) / 2] if maior else []
         else:
-            posicoes = espalhar(g, trechos, len(pv["tugs"]))
+            posicoes = posicoes_cama + espalhar(g, trechos, len(pv["tugs"]) - len(posicoes_cama))
+        # nenhuma tomada em cima de móvel (o triângulo inteiro tem de ficar livre)
+        livres_t = []
+        for s in posicoes:
+            (px, py), (nx, ny) = ponto_e_direcao(g, s, m)
+            simb = LineString([(px + nx * 0.02 * m, py + ny * 0.02 * m),
+                               (px + nx * 0.25 * m, py + ny * 0.25 * m)]).buffer(0.09 * m)
+            if moveis_tudo.is_empty or not simb.intersects(moveis_tudo):
+                livres_t.append(s)
+        posicoes = livres_t
         for s, w in zip(posicoes, pv["tugs"]):
             (px, py), (nx, ny) = ponto_e_direcao(g, s, m)
             ang = math.degrees(math.atan2(ny, nx))
@@ -716,7 +891,8 @@ def main():
             n_tom += 1
             figura.append(("T", px, py, nx, ny, f"{w}w"))
         falt = len(pv["tugs"]) - len(posicoes)
-        aviso = f"  ! {falt} sem lugar livre" if falt > 0 else ""
+        aviso = (f"  ! {falt} sem lugar livre (paredes ocupadas por móveis — decidir com o "
+                 f"Arthur)" if falt > 0 else "")
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
               f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
 

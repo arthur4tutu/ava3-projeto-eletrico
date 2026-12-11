@@ -552,7 +552,25 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   em 127 V com disjuntor de 10 A aguenta 10 × 127 = 1270 W; como I_P < I_D, o circuito
   fica ABAIXO de 1270 W. Passou disso, divide em outro circuito ("passar um pouco não tem
   problema, mas é melhor prevenir" — o programa sempre divide).
-- Próxima etapa: circuitos e eletrodutos.
+- JARDIM tem comando: 1 interruptor DENTRO de casa, na porta que dá para o jardim, com
+  as letras das 3 seções escritas ao lado (ex.: "-3- k,l,m").
+- Etapa 4 (circuitos.py, 11/12/2026): lê o _pontos.dxf (cada ponto guarda no XDATA
+  "AVA3PONTO" tipo, cômodo e W) e grava _circuitos.dxf + _quadro.csv + _memorial.txt.
+  - Iluminação separada de tomada. Luz: social, depois íntima (quartos, banheiros,
+    circulação), juntando cômodos vizinhos; luzes do mesmo cômodo no mesmo circuito.
+  - Jardim: circuito próprio, fio 2,5 (como o circuito 16 do AVA3).
+  - TUG seca: social e íntima. Áreas molhadas (cozinha, copa, serviço, lavanderia,
+    garagem) em circuitos só delas, curva C. Cada banheiro no seu circuito, FCA 0,60,
+    curva C (circuitos 10 e 12 do AVA3).
+  - Todo circuito de 127 V abaixo de 1270 W; I_P < I_D < I_C com I_C = I0 x FCA x FCT;
+    sobe a bitola se não houver disjuntor entre os dois. Fases A/B/C equilibradas
+    (maior carga primeiro na fase mais leve) e conferência A+B+C = total.
+  - Letras a, b, c... na ordem dos circuitos de iluminação (1 por cômodo; jardim 1 por
+    tipo). Luminária "nº | letra"; tomada nº em ciano fora do triângulo; interruptor
+    "-nº- letra". Quadro de cargas ao lado da planta (layer ELTEX00, SEM ESCALA), num
+    lugar vazio do desenho.
+  - Ainda falta: TUEs (chuveiro, ar, máquina) — dependem da lista do Arthur/cliente.
+- Próxima etapa: TUEs e eletrodutos.
 
 ## Ambiente Linux (este PC) — acrescentado em 23/10/2026
 

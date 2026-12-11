@@ -1,0 +1,436 @@
+"""Etapa 4 — CIRCUITOS (Arthur + Claude, 11/12/2026).
+
+Lê o DXF gerado pelo pontos_na_planta.py (<nome>_pontos.dxf), onde cada ponto guarda no
+XDATA "AVA3PONTO" o que ele é (luz, tomada, interruptor, luz de jardim, cômodo, W), e:
+
+  1. divide os pontos em circuitos (regras do CLAUDE.md):
+     - iluminação separada de tomada;
+     - circuito de 127 V SEMPRE abaixo de 1270 W (10 A x 127 V; I_P < I_D);
+     - cada banheiro com circuito próprio de tomada; cozinha, área de serviço e garagem
+       (áreas molhadas) em circuitos só delas;
+     - luzes do mesmo cômodo no mesmo circuito; jardim em circuito próprio;
+  2. dá a letra de comando de cada luz (a, b, c... sem pular nenhuma, inclusive o "l");
+  3. dimensiona cada circuito pela regra do IFES:  I_P < I_D < I_C,  I_C = I0 x FCA x FCT;
+  4. reparte entre as fases A, B e C (127 V = fase-neutro), equilibrando;
+  5. escreve no desenho: nº | letra nas luminárias, nº nas tomadas, "-nº- letra" nos
+     interruptores; e monta o QUADRO DE CARGAS ao lado da planta (layer ELTEX00);
+  6. grava o memorial de cálculo (fórmula primeiro, depois os números) e um CSV.
+
+Uso:  python3 circuitos.py saida/<nome>_pontos.dxf
+Saída: <nome>_circuitos.dxf, <nome>_circuitos.png, <nome>_quadro.csv, <nome>_memorial.txt
+O DXF de pontos não é alterado.
+"""
+import csv
+import json
+import math
+import os
+import sys
+import unicodedata
+
+import ezdxf
+from ezdxf.enums import TextEntityAlignment as AL
+
+APP = "AVA3PONTO"
+V = 127
+LIMITE_W = 1270                       # 10 A x 127 V (decisão do Arthur)
+I0 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0}
+DISJ = [10, 16, 20, 25, 32, 40, 50, 63]
+FCT = 0.94                            # 35 °C (ES)
+FCA_PADRAO, FCA_BANHEIRO = 0.70, 0.60
+LAYER_TEXTO = "TEXTO ELETRICO"
+LAYER_QUADRO = "ELTEX00"
+
+INTIMA = ("QUARTO", "SUITE", "DORM", "BANH", "WC", "LAVABO", "CIRC", "CORREDOR", "HALL")
+BANHEIRO = ("BANH", "WC", "LAVABO")
+MOLHADA = ("COZINHA", "COPA", "SERVICO", "LAVAND", "GARAGEM")
+LETRAS = "abcdefghijklmnopqrstuvwxyz"
+
+
+def sa(t):
+    t = unicodedata.normalize("NFKD", t or "")
+    return "".join(ch for ch in t if not unicodedata.combining(ch)).upper()
+
+
+def tem(nome, chaves):
+    return any(k in sa(nome) for k in chaves)
+
+
+# ----------------------------------------------------------------------------- leitura
+def ler_pontos(doc):
+    pts = []
+    for e in doc.modelspace().query("INSERT"):
+        if not e.has_xdata(APP):
+            continue
+        info = json.loads(e.get_xdata(APP)[0][1])
+        info["ref"] = e
+        info["x"], info["y"] = e.dxf.insert.x, e.dxf.insert.y
+        info["rot"] = math.radians(e.dxf.rotation)
+        pts.append(info)
+    return pts
+
+
+def unidade_m(doc):
+    """Quantas unidades do desenho dá 1 metro (cm = 100, mm = 1000, m = 1)."""
+    u = doc.header.get("$INSUNITS", 5)
+    return {1: 39.37, 4: 1000.0, 5: 100.0, 6: 1.0}.get(u, 100.0)
+
+
+# ----------------------------------------------------------------------------- divisão
+def ordem_por_proximidade(comodos, centro):
+    """Ordena os cômodos em sequência de vizinhos (o mais perto do anterior), começando
+    pelo mais perto do 1º; assim cada circuito junta cômodos que ficam lado a lado."""
+    if not comodos:
+        return []
+    resto = list(comodos)
+    atual = resto.pop(0)
+    seq = [atual]
+    while resto:
+        cx, cy = centro[atual]
+        prox = min(resto, key=lambda n: math.hypot(centro[n][0] - cx, centro[n][1] - cy))
+        resto.remove(prox)
+        seq.append(prox)
+        atual = prox
+    return seq
+
+
+def empacotar(itens):
+    """itens = [(rotulo, W, [pontos])]: junta em circuitos com soma < LIMITE_W, na ordem.
+    Um item sozinho acima do limite é quebrado ponto a ponto."""
+    circs, atual, soma = [], [], 0
+    for rot, w, pts in itens:
+        if w >= LIMITE_W:
+            for p in pts:
+                if soma + p["W"] >= LIMITE_W and atual:
+                    circs.append(atual)
+                    atual, soma = [], 0
+                atual.append((rot, [p]))
+                soma += p["W"]
+            continue
+        if soma + w >= LIMITE_W and atual:
+            circs.append(atual)
+            atual, soma = [], 0
+        atual.append((rot, pts))
+        soma += w
+    if atual:
+        circs.append(atual)
+    return circs
+
+
+def dividir(pts):
+    centro = {}
+    for p in pts:
+        centro.setdefault(p["comodo"], []).append((p["x"], p["y"]))
+    centro = {k: (sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v))
+              for k, v in centro.items()}
+
+    luzes = [p for p in pts if p["tipo"] == "luz"]
+    jardim = [p for p in pts if p["tipo"] == "jardim"]
+    tugs = [p for p in pts if p["tipo"] in ("tug", "int+tug")]
+
+    circuitos = []
+
+    def por_comodo(lista, filtro):
+        nomes = [n for n in dict.fromkeys(p["comodo"] for p in lista) if filtro(n)]
+        nomes = ordem_por_proximidade(nomes, centro)
+        return [(n, sum(p["W"] for p in lista if p["comodo"] == n),
+                 [p for p in lista if p["comodo"] == n]) for n in nomes]
+
+    def add(tipo, grupos, fio, fca, curva):
+        for g in grupos:
+            circuitos.append({"tipo": tipo, "comodos": list(dict.fromkeys(r for r, _ in g)),
+                              "pontos": [p for _, ps in g for p in ps], "fio_min": fio,
+                              "fca": fca, "curva": curva})
+
+    # iluminação: social, depois íntima (como no AVA3: "iluminação área íntima")
+    add("Iluminação", empacotar(por_comodo(luzes, lambda n: not tem(n, INTIMA))), 1.5,
+        FCA_PADRAO, "B")
+    add("Iluminação", empacotar(por_comodo(luzes, lambda n: tem(n, INTIMA))), 1.5,
+        FCA_PADRAO, "B")
+    # jardim: circuito próprio, fio 2,5 (como o circuito 16 do AVA3)
+    for n in dict.fromkeys(p["comodo"] for p in jardim):
+        add("Iluminação externa", empacotar(por_comodo(jardim, lambda x, n=n: x == n)), 2.5,
+            FCA_PADRAO, "B")
+    # tomadas secas: social, depois íntima
+    seca = lambda n: not tem(n, BANHEIRO + MOLHADA)
+    add("TUG", empacotar(por_comodo(tugs, lambda n: seca(n) and not tem(n, INTIMA))), 2.5,
+        FCA_PADRAO, "B")
+    add("TUG", empacotar(por_comodo(tugs, lambda n: seca(n) and tem(n, INTIMA))), 2.5,
+        FCA_PADRAO, "B")
+    # áreas molhadas (cozinha, serviço, garagem): só delas, curva C
+    add("TUG", empacotar(por_comodo(tugs, lambda n: tem(n, MOLHADA))), 2.5, FCA_PADRAO, "C")
+    # banheiros: cada um no seu circuito, FCA 0,60, curva C (circuitos 10 e 12 do AVA3)
+    for n in dict.fromkeys(p["comodo"] for p in tugs if tem(p["comodo"], BANHEIRO)):
+        add("TUG", empacotar(por_comodo(tugs, lambda x, n=n: x == n)), 2.5, FCA_BANHEIRO, "C")
+
+    for i, c in enumerate(circuitos, 1):
+        c["n"] = i
+        c["W"] = sum(p["W"] for p in c["pontos"])
+        for p in c["pontos"]:
+            p["circ"] = i
+    return circuitos
+
+
+def dimensionar(c):
+    """I_P = P / V ;  I_C = I0 x FCA x FCT ;  I_P < I_D < I_C (sobe a bitola se precisar)."""
+    c["V"] = V
+    c["Ip"] = c["W"] / V
+    for fio in [f for f in I0 if f >= c["fio_min"]]:
+        ic = I0[fio] * c["fca"] * FCT
+        cand = [d for d in DISJ if c["Ip"] < d < ic]
+        if cand:
+            c["fio"], c["Ic"], c["Id"] = fio, ic, cand[0]
+            return c
+    raise SystemExit(f"Circuito {c['n']}: nenhuma bitola até 10 mm² atende")
+
+
+def fases(circuitos):
+    carga = {"A": 0, "B": 0, "C": 0}
+    for c in sorted(circuitos, key=lambda c: -c["W"]):
+        f = min(carga, key=lambda k: (carga[k], k))
+        c["fase"] = f
+        carga[f] += c["W"]
+    return carga
+
+
+def letras(circuitos, pts):
+    """Uma letra por comando, na ordem dos circuitos de iluminação: cômodo com 2 luzes =
+    1 letra; jardim = 1 letra por tipo (arandelas / balizadores / espetos)."""
+    i = 0
+    cmd = {}
+    for c in circuitos:
+        if not c["tipo"].startswith("Ilumina"):
+            continue
+        for p in c["pontos"]:
+            chave = (p["comodo"], p.get("sub", "luz"))
+            if chave not in cmd:
+                cmd[chave] = LETRAS[i % 26]
+                i += 1
+            p["letra"] = cmd[chave]
+    # interruptores: a letra das luzes do cômodo que ele comanda; circuito = o das luzes
+    for p in pts:
+        if p["tipo"] not in ("int", "int+tug"):
+            continue
+        alvo = p.get("comanda", p["comodo"])
+        ls = sorted({v for (n, _), v in cmd.items() if n == alvo})
+        p["letra"] = ",".join(ls) if ls else "?"
+        luz = next((q for q in pts if q.get("comodo") == alvo
+                    and q["tipo"] in ("luz", "jardim") and "circ" in q), None)
+        p["circ_cmd"] = luz["circ"] if luz else None
+    return cmd
+
+
+# ----------------------------------------------------------------------------- desenho
+def escrever(doc, pts, circuitos, m):
+    ms = doc.modelspace()
+    if LAYER_TEXTO not in doc.layers:
+        doc.layers.add(LAYER_TEXTO, color=152)
+    esc = m / 100.0
+    textos = []          # caixas já ocupadas (x, y, meia-largura, meia-altura)
+
+    def livre(x, y, w, h):
+        return all(abs(x - a) > (w + b) or abs(y - c) > (h + d) for a, c, b, d in textos)
+
+    def txt(s, x, y, h, cor=None, al=AL.MIDDLE_CENTER):
+        at = {"layer": LAYER_TEXTO}
+        if cor:
+            at["color"] = cor
+        ms.add_text(s, height=h, dxfattribs=at).set_placement((x, y), align=al)
+        textos.append((x, y, 0.45 * h * len(s), 0.6 * h))
+
+    # textos que já existem (potências) entram como ocupados
+    for t in ms.query(f'TEXT[layer=="{LAYER_TEXTO}"]'):
+        p = t.dxf.align_point if t.dxf.hasattr("align_point") else t.dxf.insert
+        textos.append((p.x, p.y, 0.45 * t.dxf.height * len(t.dxf.text), 0.6 * t.dxf.height))
+
+    for p in pts:
+        x, y, r = p["x"], p["y"], p["rot"]
+        nx, ny = math.cos(r), math.sin(r)
+        if p["tipo"] == "luz":
+            R = 0.25 * 71.144 * esc
+            h = 5.4 * esc
+            txt(str(p["circ"]), x - R * 0.33, y + R * 0.42, h)
+            txt(p["letra"], x + R * 0.33, y + R * 0.42, h)
+        elif p["tipo"] == "jardim":
+            h = 5.75 * esc
+            s = f"{p['circ']} {p['letra']}"
+            for dx, dy in ((0, 0.22 * m), (0, -0.30 * m), (0.30 * m, 0), (-0.30 * m, 0)):
+                if livre(x + dx, y + dy, 0.45 * h * len(s), 0.6 * h):
+                    txt(s, x + dx, y + dy, h)
+                    break
+            else:
+                txt(s, x, y + 0.22 * m, h)
+        elif p["tipo"] in ("tug", "int+tug"):
+            # nº do circuito (ciano) fora do triângulo, ao lado da ponta
+            h = 9.64 * esc
+            s = str(p["circ"])
+            base = 0.20 * m
+            for lado in (1, -1):
+                tx = x + nx * base - ny * lado * 0.16 * m
+                ty = y + ny * base + nx * lado * 0.16 * m
+                if livre(tx, ty, 0.45 * h * len(s), 0.6 * h):
+                    break
+            txt(s, tx, ty, h, cor=4)
+        if p["tipo"] in ("int", "int+tug"):
+            h = 5.75 * esc
+            s = f"-{p['circ_cmd'] or '?'}- {p['letra']}"
+            dist = 0.62 if p["tipo"] == "int+tug" else 0.24
+            for lado in (0, 1, -1):
+                tx = x + nx * dist * m - ny * lado * 0.18 * m
+                ty = y + ny * dist * m + nx * lado * 0.18 * m
+                if livre(tx, ty, 0.45 * h * len(s), 0.6 * h):
+                    break
+            txt(s, tx, ty, h)
+
+
+def lugar_livre(doc, m, x0, y0, larg, alt):
+    """Procura, andando para a direita (e depois para baixo), um retângulo vazio do
+    desenho para o quadro de cargas — nada de quadro em cima de outra coisa."""
+    from ezdxf import bbox
+    caixas = []
+    for e in doc.modelspace():
+        try:
+            b = bbox.extents([e], fast=True)
+        except Exception:
+            continue
+        if b.has_data:
+            caixas.append((b.extmin.x, b.extmin.y, b.extmax.x, b.extmax.y))
+
+    def vazio(x, y):
+        return all(bx1 < x or bx0 > x + larg or by1 < y - alt or by0 > y
+                   for bx0, by0, bx1, by1 in caixas)
+    for j in range(0, 40):
+        for i in range(0, 60):
+            x, y = x0 + i * 1.0 * m, y0 - j * 2.0 * m
+            if vazio(x, y):
+                return (x, y)
+    return (x0, y0)
+
+
+def quadro(doc, circuitos, carga, m, origem):
+    """Quadro de cargas no padrão do AVA3 (layer ELTEX00), sem escala."""
+    ms = doc.modelspace()
+    if LAYER_QUADRO not in doc.layers:
+        doc.layers.add(LAYER_QUADRO, color=2)
+    esc = m / 100.0
+    h = 9.0 * esc
+    cols = [("CIRC.", 32), ("DESCRIÇÃO / LOCAL", 330), ("TENSÃO", 52), ("POT. (W)", 58),
+            ("I_P (A)", 52), ("FIO (mm²)", 60), ("FCA", 40), ("I_C (A)", 52),
+            ("DISJ.", 55), ("A (W)", 50), ("B (W)", 50), ("C (W)", 50)]
+    lin_h = 18 * esc
+    x0, y0 = origem
+    larg = sum(w for _, w in cols) * esc
+    linhas = [[c[0] for c in cols]]
+    for c in circuitos:
+        locais = ", ".join(n.split(" - ")[-1].strip().title() for n in c["comodos"])
+        desc = f"{c['tipo']} - {locais}"
+        if len(desc) > 58:
+            desc = desc[:56] + "..."
+        fa = {k: (str(c["W"]) if c["fase"] == k else "") for k in "ABC"}
+        linhas.append([str(c["n"]), desc, f"{c['V']} V", str(c["W"]),
+                       f"{c['Ip']:.2f}".replace(".", ","), f"{c['fio']:g}".replace(".", ","),
+                       f"{c['fca']:.2f}".replace(".", ","), f"{c['Ic']:.2f}".replace(".", ","),
+                       f"{c['Id']} A {c['curva']}", fa["A"], fa["B"], fa["C"]])
+    total = sum(c["W"] for c in circuitos)
+    linhas.append(["", "TOTAL", "", str(total), "", "", "", "", "",
+                   str(carga["A"]), str(carga["B"]), str(carga["C"])])
+    ms.add_text("QUADRO DE CARGAS", height=14 * esc, dxfattribs={"layer": LAYER_QUADRO}) \
+        .set_placement((x0, y0 + 10 * esc), align=AL.BOTTOM_LEFT)
+    n = len(linhas)
+    for i in range(n + 1):
+        y = y0 - i * lin_h
+        ms.add_line((x0, y), (x0 + larg, y), dxfattribs={"layer": LAYER_QUADRO})
+    x = x0
+    for _, w in cols + [("", 0)]:
+        ms.add_line((x, y0), (x, y0 - n * lin_h), dxfattribs={"layer": LAYER_QUADRO})
+        x += w * esc
+    for i, lin in enumerate(linhas):
+        x = x0
+        for (titulo, w), val in zip(cols, lin):
+            al = AL.MIDDLE_LEFT if titulo.startswith("DESCR") else AL.MIDDLE_CENTER
+            px = x + 4 * esc if al == AL.MIDDLE_LEFT else x + w * esc / 2
+            ms.add_text(val, height=h, dxfattribs={"layer": LAYER_QUADRO}).set_placement(
+                (px, y0 - (i + 0.5) * lin_h), align=al)
+            x += w * esc
+    ms.add_text("SEM ESCALA", height=8 * esc, dxfattribs={"layer": LAYER_QUADRO}).set_placement(
+        (x0, y0 - n * lin_h - 14 * esc), align=AL.TOP_LEFT)
+
+
+def memorial(circuitos, carga, destino):
+    L = ["MEMORIAL DE CÁLCULO — CIRCUITOS (método do IFES: I_P < I_D < I_C)",
+         "", "Fórmulas:", "  I_P = P / V", "  I_C = I0 x FCA x FCT   (FCT = 0,94, 35 °C)",
+         "  Disjuntor: menor valor comercial com I_P < I_D < I_C (mínimo 10 A)",
+         f"  Limite por circuito de 127 V: abaixo de {LIMITE_W} W (10 A x 127 V)", ""]
+    f = lambda v: f"{v:.2f}".replace(".", ",")
+    for c in circuitos:
+        L += [f"Circuito {c['n']} — {c['tipo']}: {', '.join(c['comodos'])}",
+              f"  P = {c['W']} W  ({len(c['pontos'])} pontos)  | fase {c['fase']}",
+              f"  I_P = P / V = {c['W']} / {c['V']} = {f(c['Ip'])} A",
+              f"  I_C = I0 x FCA x FCT = {f(I0[c['fio']])} x {f(c['fca'])} x {f(FCT)} = {f(c['Ic'])} A"
+              f"   (fio {c['fio']:g} mm²)".replace(".", ","),
+              f"  {f(c['Ip'])} < {c['Id']} < {f(c['Ic'])}  OK  -> disjuntor {c['Id']} A curva {c['curva']}",
+              ""]
+    tot = sum(c["W"] for c in circuitos)
+    L += [f"Fases: A = {carga['A']} W, B = {carga['B']} W, C = {carga['C']} W",
+          f"Conferência: A + B + C = {carga['A'] + carga['B'] + carga['C']} W = total {tot} W"]
+    open(destino, "w", encoding="utf-8").write("\n".join(L) + "\n")
+
+
+def main():
+    if len(sys.argv) < 2:
+        raise SystemExit(__doc__)
+    ent = sys.argv[1]
+    base = ent[:-len("_pontos.dxf")] if ent.endswith("_pontos.dxf") else os.path.splitext(ent)[0]
+    doc = ezdxf.readfile(ent)
+    m = unidade_m(doc)
+    pts = ler_pontos(doc)
+    if not pts:
+        raise SystemExit("Nenhum ponto com XDATA AVA3PONTO — rode o pontos_na_planta.py de novo.")
+    circuitos = dividir(pts)
+    for c in circuitos:
+        dimensionar(c)
+    carga = fases(circuitos)
+    letras(circuitos, pts)
+    escrever(doc, pts, circuitos, m)
+
+    xs = [p["x"] for p in pts]
+    ys = [p["y"] for p in pts]
+    quadro(doc, circuitos, carga, m, lugar_livre(doc, m, max(xs) + 2.0 * m, max(ys),
+                                                  larg=8.5 * m, alt=(len(circuitos) + 4) * 0.2 * m))
+
+    print(f"{'Nº':>3} {'Tipo':<19} {'Local':<38} {'W':>5} {'I_P':>6} {'fio':>4} {'FCA':>5} "
+          f"{'I_C':>6} {'disj':>7} fase")
+    for c in circuitos:
+        print(f"{c['n']:>3} {c['tipo']:<19} {', '.join(c['comodos'])[:38]:<38} {c['W']:>5} "
+              f"{c['Ip']:>6.2f} {c['fio']:>4g} {c['fca']:>5.2f} {c['Ic']:>6.2f} "
+              f"{str(c['Id']) + 'A ' + c['curva']:>7} {c['fase']}")
+    tot = sum(c["W"] for c in circuitos)
+    print(f"Fases: A={carga['A']} B={carga['B']} C={carga['C']}  |  A+B+C = "
+          f"{sum(carga.values())} = total {tot}")
+    assert sum(carga.values()) == tot
+    assert all(c["W"] < LIMITE_W or c["Id"] > 10 for c in circuitos)
+
+    sem_letra = [p for p in pts if p["tipo"] in ("int", "int+tug") and p["letra"] == "?"]
+    if sem_letra:
+        print(f"  ! {len(sem_letra)} interruptor(es) sem luz para comandar — conferir")
+
+    doc.saveas(base + "_circuitos.dxf")
+    with open(base + "_quadro.csv", "w", newline="", encoding="utf-8") as fcsv:
+        w = csv.writer(fcsv, delimiter=";")
+        w.writerow(["Circuito", "Tipo", "Local", "Tensão (V)", "Potência (W)", "I_P (A)",
+                    "Fio (mm²)", "FCA", "FCT", "I_C (A)", "Disjuntor (A)", "Curva", "Fase"])
+        for c in circuitos:
+            w.writerow([c["n"], c["tipo"], ", ".join(c["comodos"]), c["V"], c["W"],
+                        f"{c['Ip']:.2f}", c["fio"], c["fca"], FCT, f"{c['Ic']:.2f}", c["Id"],
+                        c["curva"], c["fase"]])
+    memorial(circuitos, carga, base + "_memorial.txt")
+    try:
+        from pontos_na_planta import _png_cad
+        _png_cad(base + "_circuitos.dxf", base + "_circuitos.png",
+                 (min(xs) - 0.5 * m, min(ys) - 0.5 * m, max(xs) + 0.5 * m, max(ys) + 0.5 * m), m)
+    except Exception as ex:                                     # a figura é só conferência
+        print("  (figura não gerada:", ex, ")")
+    print(f"Salvo: {base}_circuitos.dxf, _circuitos.png, _quadro.csv e _memorial.txt")
+
+
+if __name__ == "__main__":
+    main()

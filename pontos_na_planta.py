@@ -56,6 +56,16 @@ CIRCULACAO = ("CIRC", "CORREDOR", "HALL", "PASSAGEM")
 SOCIAL = ("SALA", "JANTAR", "ESTAR", "CIRC", "CORREDOR", "HALL", "COZINHA", "COPA")
 
 
+APP_PONTO = "AVA3PONTO"
+
+
+def marca(ref, **info):
+    """Guarda no próprio ponto (XDATA) o que ele é: tipo, cômodo, potência... O programa
+    de circuitos (circuitos.py) lê isso para numerar, dar letra e montar o quadro."""
+    import json
+    ref.set_xdata(APP_PONTO, [(1000, json.dumps(info, ensure_ascii=False))])
+
+
 def faces_principais(g, m=100.0):
     """As 4 paredes principais do cômodo (face interna): de cada lado (esquerda,
     direita, baixo, cima), a parede reta MAIS COMPRIDA. O vão da porta, a fresta da
@@ -635,6 +645,8 @@ def main():
         h = bp.add_hatch(color=256)
         h.paths.add_edge_path().add_arc((cx0, cy0), r0, 0, 360)
     _blocos_jardim(doc)
+    if APP_PONTO not in doc.appids:
+        doc.appids.new(APP_PONTO)
     if "ADCE_TM-IT1P" not in doc.blocks and "ADCE_TM-IT1" in doc.blocks:
         # tomada média com interruptor PARALELO = o ADCE_TM-IT1 do Arthur com o círculo
         # do interruptor preenchido (mesma regra do ADCE_INTP1)
@@ -671,6 +683,39 @@ def main():
                                              ms, figura, m, esc)
                 print(f"{c['nome_final']:<22} jardim: {na} arandela(s), {nb} balizador(es), "
                       f"{ne} espeto(s) de {W_LUZ_JARDIM} W = {(na + nb + ne) * W_LUZ_JARDIM} W")
+                # comando do jardim: interruptor DENTRO de casa, na porta que dá para o jardim
+                # (quem sai acende antes de sair). Uma caixa, 3 seções (arandelas/balizadores/
+                # espetos) — as letras vão escritas ao lado (etapa dos circuitos).
+                por_casa = [e for e in entradas_do_comodo(g, c["nome_final"], comodos, portas,
+                                                          ip.USADOS, m)
+                            if e[2] and not any(k in ip.sem_acento(e[2]) for k in SEM_TETO)]
+                por_casa.sort(key=lambda e: 0 if e[3] == "porta" else 1)
+                feito = False
+                for vao, Q, viz, tipo in por_casa:
+                    c2 = next((o for o in comodos if o.get("nome_final") == viz
+                               and o.get("geo_final") is not None), None)
+                    if c2 is None:
+                        continue
+                    g2 = c2["geo_final"]
+                    ass2 = assentador(linhas_parede, portas, g2, raio_int, m, segs_parede, moveis_tudo)
+                    lugar = (lugar_interruptor(g2, vao, Q, tinta, m, None, ass2)
+                             or lugar_interruptor(g2, vao, Q, tinta, m, None, ass2, livre=True)
+                             or lugar_interruptor(g2, vao, Q, tinta, m, None, ass2, raio_max=1.20))
+                    if lugar is None:
+                        continue
+                    (px, py), (nx, ny) = lugar
+                    _r = ms.add_blockref("ADCE_INTS1", (px, py), dxfattribs={
+                        "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc,
+                        "yscale": ESC_TOMADA_CM * esc, "zscale": ESC_TOMADA_CM * esc,
+                        "rotation": math.degrees(math.atan2(ny, nx))})
+                    marca(_r, tipo="int", comodo=viz, comanda=c["nome_final"], secoes=3)
+                    figura.append(("S", px, py, nx, ny, False))
+                    total_int[0] += 1
+                    print(f"  comando do jardim: interruptor na {viz}, junto da porta")
+                    feito = True
+                    break
+                if not feito:
+                    print("  ! não achei parede para o interruptor do jardim — conferir")
             else:
                 print(f"{c['nome_final']:<22} -        (área externa: definir com o projetista)")
             continue
@@ -699,11 +744,12 @@ def main():
             # as 2 diagonais ficam no DXF numa layer que não imprime, para conferir no AutoCAD
             for (p1, p2) in (((rr[0], rr[1]), (rr[2], rr[3])), ((rr[0], rr[3]), (rr[2], rr[1]))):
                 ms.add_line(p1, p2, dxfattribs={"layer": LAYER_DIAGONAIS})
-            ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
+            _r = ms.add_blockref("ADCE_LINCT", (cx, cy), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
                 "zscale": ESC_LUZ_CM * esc})
             r = 0.25 * ESC_LUZ_CM * esc
             pot = pv["iluminacao_W"] // len(rets)
+            marca(_r, tipo="luz", comodo=c["nome_final"], W=pot)
             ms.add_text(f"{pot}W", height=H_TEXTO_LUZ_CM * esc, dxfattribs={
                 "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
             n_luz += 1
@@ -843,19 +889,22 @@ def main():
                 continue
             (px, py), (nx, ny) = lugar
             refs_int.append((bloco, px, py, nx, ny))
-            ms.add_blockref(bloco, (px, py), dxfattribs={
+            _r = ms.add_blockref(bloco, (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                 "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+            marca(_r, tipo="int", comodo=c["nome_final"], paralelo=bloco == "ADCE_INTP1")
             figura.append(("S", px, py, nx, ny, bloco == "ADCE_INTP1"))
             n_int += 1
         if cab is not None and bloco == "ADCE_INTP1" and n_int:
             (px, py), (nx, ny) = cab
-            ms.add_blockref("ADCE_TM-IT1P" if cab_combo else "ADCE_INTP1", (px, py), dxfattribs={
+            _r = ms.add_blockref("ADCE_TM-IT1P" if cab_combo else "ADCE_INTP1", (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                 "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+            marca(_r, tipo="int", comodo=c["nome_final"], paralelo=True)
             if cab_combo:
                 # a tomada da cabeceira conta como a 1ª TUG do quarto (100 W)
                 w_cab = pv["tugs"][0] if pv["tugs"] else 100
+                marca(_r, tipo="int+tug", comodo=c["nome_final"], paralelo=True, W=w_cab)
                 pv = dict(pv, tugs=pv["tugs"][1:])
                 tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
                 ms.add_text(f"{w_cab}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
@@ -928,9 +977,10 @@ def main():
         for s, w in zip(posicoes, pv["tugs"]):
             (px, py), (nx, ny) = ponto_e_direcao(g, s, m)
             ang = math.degrees(math.atan2(ny, nx))
-            ms.add_blockref("ADCE_TB_2P", (px, py), dxfattribs={
+            _r = ms.add_blockref("ADCE_TB_2P", (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc,
                 "yscale": ESC_TOMADA_CM * esc, "zscale": ESC_TOMADA_CM * esc, "rotation": ang})
+            marca(_r, tipo="tug", comodo=c["nome_final"], W=w)
             ponta = 0.278 * ESC_TOMADA_CM * esc
             tx, ty = px + nx * (ponta + 6 * esc), py + ny * (ponta + 6 * esc)
             ms.add_text(f"{w}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
@@ -954,6 +1004,7 @@ def main():
                     if abs(e.dxf.insert.x - px) < 1e-6 and abs(e.dxf.insert.y - py) < 1e-6:
                         e.dxf.name = "ADCE_TM-IT1P"
                         w_p = pv["tugs"][len(posicoes)]
+                        marca(e, tipo="int+tug", comodo=c["nome_final"], paralelo=True, W=w_p)
                         tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
                         ms.add_text(f"{w_p}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
                             "layer": LAYER_TEXTO}).set_placement(
@@ -991,9 +1042,10 @@ def main():
                                 for pt in portas):
                         continue
                     w_m = pv["tugs"][len(posicoes)]
-                    ms.add_blockref("ADCE_TM_2P", (px, py), dxfattribs={
+                    _r = ms.add_blockref("ADCE_TM_2P", (px, py), dxfattribs={
                         "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
                         "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+                    marca(_r, tipo="tug", comodo=c["nome_final"], W=w_m, media=True)
                     ponta = 0.278 * ESC_TOMADA_CM * esc
                     # texto da potência no lado mais livre (nunca em cima de outro texto)
                     perto_t = [Point(t.dxf.insert.x, t.dxf.insert.y) if not t.dxf.hasattr("align_point")
@@ -1110,8 +1162,9 @@ def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, fi
             q = aresta.interpolate(t, normalized=True)
             if q.distance(tinta) > 0.04 * m or q.distance(tinta_janelas) < 0.3 * m:
                 continue
-            ms.add_blockref("ARANDELA_EXT", (q.x, q.y), dxfattribs={
+            _r = ms.add_blockref("ARANDELA_EXT", (q.x, q.y), dxfattribs={
                 **att, "rotation": math.degrees(math.atan2(ny, nx))})
+            marca(_r, tipo="jardim", sub="arandela", comodo=c["nome_final"], W=W_LUZ_JARDIM)
             texto(q.x + nx * 0.32 * m, q.y + ny * 0.32 * m)
             figura.append(("A", q.x, q.y, nx, ny))
             postos.append(Point(q.x, q.y))
@@ -1149,7 +1202,8 @@ def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, fi
             continue                                   # canto entre paredes da casa (poço/recuo)
         if not vaos.is_empty and q.distance(vaos) < 0.8 * m:
             continue                                   # canto de porta: é passagem
-        ms.add_blockref("ESPETO_JARDIM", (q.x, q.y), dxfattribs=att)
+        _r = ms.add_blockref("ESPETO_JARDIM", (q.x, q.y), dxfattribs=att)
+        marca(_r, tipo="jardim", sub="espeto", comodo=c["nome_final"], W=W_LUZ_JARDIM)
         texto(q.x, q.y - 0.18 * m)
         figura.append(("E", q.x, q.y))
         postos.append(q)
@@ -1179,7 +1233,8 @@ def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, fi
             continue
         if any(q.distance(o) < 0.6 * m for o in postos):
             continue
-        ms.add_blockref("BALIZADOR_PISO", (q.x, q.y), dxfattribs=att)
+        _r = ms.add_blockref("BALIZADOR_PISO", (q.x, q.y), dxfattribs=att)
+        marca(_r, tipo="jardim", sub="balizador", comodo=c["nome_final"], W=W_LUZ_JARDIM)
         texto(q.x, q.y - 0.14 * m)
         figura.append(("B", q.x, q.y))
         postos.append(q)

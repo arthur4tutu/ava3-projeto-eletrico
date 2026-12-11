@@ -583,7 +583,31 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     "-nº- letra". Quadro de cargas ao lado da planta (layer ELTEX00, SEM ESCALA), num
     lugar vazio do desenho.
   - Ainda falta: TUEs (chuveiro, ar, máquina) — dependem da lista do Arthur/cliente.
-- Próxima etapa: TUEs e eletrodutos.
+- Etapa 5 (11/12/2026) — QD e TUEs no pontos_na_planta.py (antes das tomadas comuns,
+  para pegarem a parede primeiro; o lugar delas fica reservado):
+  - QD: centro de cargas tirado da previsão da NBR de cada cômodo + as TUEs da lista;
+    parede livre mais perto (circulação/hall; sala/jantar/cozinha só se a circulação estiver
+    1,5 m mais longe), longe de janela, porta, móvel, eletrodoméstico e louça, nunca na
+    parede que dá para banheiro. Bloco Adce_QDG-E (a linha de cima do bloco é a face da
+    parede), texto "QD". AVA3: parede da sala de jantar, no meio da casa.
+  - TUEs: `--tues lista.json` (lista do contratante; exemplo do AVA3 em casas/ava3_tues.json:
+    "chuveiros": "todos" | "nenhum" | [cômodos], e "tues": [{comodo, tipo, btu|W, V, qtd}]).
+    Sem lista: só chuveiro 5400 W em cada banheiro. Ar de 12000/18000 BTU vira W pela
+    Tab. 06; outro BTU, ou outra TUE sem W/V, o programa PARA e pede o valor (não inventa).
+  - Chuveiro: se o arquiteto desenhou o chuveiro (bloco fino de louça com círculo = braço
+    da ducha), a TUE vai na MESMA parede, 25–60 cm ao lado do braço. Sem desenho: parede
+    mais longe da porta, a 40 cm de vaso/pia/bancada.
+  - Ar: ADCE_TA_2PT no meio do maior trecho livre de parede que dá para FORA (condensadora),
+    sem janela e sem armário; 2º ar do mesmo cômodo a 1,5 m do 1º. Rótulo "Ar 12000 btu".
+  - Outras TUEs de 127 V (máquina de lavar): tomada média ADCE_TM_2P.
+  - Rótulos das TUEs escritos no fim, dentro do próprio cômodo, sem cair em texto/ponto.
+  - circuitos.py: cada TUE no seu circuito, curva C; 220 V = bipolar, metade da potência em
+    cada fase (AB, BC ou AC, sempre no par mais leve); chuveiro com FCA 0,60 e disjuntor
+    32 A (25 A ficaria a 98 % da carga); ar e máquina com FCA 0,70. O QD não é carga.
+  - Teste sem a parte elétrica do Arthur: `python3 tirar_eletrica.py
+    referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf /tmp/AVA3_arquiteto.dxf` e rodar as etapas
+    nessa cópia. AVA3: 17 circuitos, 27.510 W (A 8940 / B 9445 / C 9125).
+- Próxima etapa: eletrodutos (saindo do QD).
 - POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
   que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
   - Achar o centro de cargas: média das posições de todos os pontos ponderada pela

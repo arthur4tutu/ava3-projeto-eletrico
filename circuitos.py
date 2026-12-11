@@ -123,6 +123,7 @@ def dividir(pts):
     centro = {k: (sum(x for x, _ in v) / len(v), sum(y for _, y in v) / len(v))
               for k, v in centro.items()}
 
+    pts = [p for p in pts if p["tipo"] != "qd"]          # o QD não é carga
     luzes = [p for p in pts if p["tipo"] == "luz"]
     jardim = [p for p in pts if p["tipo"] == "jardim"]
     tugs = [p for p in pts if p["tipo"] in ("tug", "int+tug")]
@@ -164,6 +165,19 @@ def dividir(pts):
     for n in dict.fromkeys(p["comodo"] for p in tugs if tem(p["comodo"], BANHEIRO)):
         add("TUG", empacotar(por_comodo(tugs, lambda x, n=n: x == n)), 2.5, FCA_BANHEIRO, "C")
 
+    # TUEs: cada uma no seu circuito, curva C. 220 V = bipolar (2 fases). Chuveiro com o
+    # FCA do banheiro (0,60), como no AVA3; ar e máquina com o FCA padrão.
+    for p in [q for q in pts if q["tipo"] == "tue"]:
+        sub = p.get("sub", "tue")
+        nome = {"chuveiro": "TUE chuveiro", "ar": f"TUE ar {p.get('btu', '')} BTU".replace("  ", " "),
+                "maquina": "TUE máq. lavar"}.get(sub, f"TUE {sub}")
+        circuitos.append({"tipo": nome, "comodos": [p["comodo"]], "pontos": [p], "fio_min": 2.5,
+                          "fca": FCA_BANHEIRO if sub == "chuveiro" else FCA_PADRAO, "curva": "C",
+                          "V": p.get("V", 127),
+                          # chuveiro 5400 W: disjuntor 32 A 2P (CLAUDE.md, "Bitolas e circuitos
+                          # já definidos") — 25 A ficaria a 98 % da carga
+                          "disj_min": 32 if sub == "chuveiro" and p["W"] == 5400 else 0})
+
     for i, c in enumerate(circuitos, 1):
         c["n"] = i
         c["W"] = sum(p["W"] for p in c["pontos"])
@@ -174,11 +188,11 @@ def dividir(pts):
 
 def dimensionar(c):
     """I_P = P / V ;  I_C = I0 x FCA x FCT ;  I_P < I_D < I_C (sobe a bitola se precisar)."""
-    c["V"] = V
-    c["Ip"] = c["W"] / V
+    c["V"] = c.get("V", V)
+    c["Ip"] = c["W"] / c["V"]
     for fio in [f for f in I0 if f >= c["fio_min"]]:
         ic = I0[fio] * c["fca"] * FCT
-        cand = [d for d in DISJ if c["Ip"] < d < ic]
+        cand = [d for d in DISJ if c["Ip"] < d < ic and d >= c.get("disj_min", 0)]
         if cand:
             c["fio"], c["Ic"], c["Id"] = fio, ic, cand[0]
             return c
@@ -186,11 +200,21 @@ def dimensionar(c):
 
 
 def fases(circuitos):
+    """127 V = fase-neutro (1 fase); 220 V = fase-fase (metade da potência em cada fase,
+    como no quadro do caderno). Maior carga primeiro, sempre onde está mais leve."""
     carga = {"A": 0, "B": 0, "C": 0}
-    for c in sorted(circuitos, key=lambda c: -c["W"]):
-        f = min(carga, key=lambda k: (carga[k], k))
-        c["fase"] = f
-        carga[f] += c["W"]
+    for c in sorted(circuitos, key=lambda c: (-(c["V"] == 220), -c["W"])):
+        if c["V"] == 220:
+            par = min(("AB", "BC", "CA"), key=lambda pq: (max(carga[pq[0]], carga[pq[1]]),
+                                                         carga[pq[0]] + carga[pq[1]], pq))
+            c["fase"] = "".join(sorted(par))
+            c["por_fase"] = {par[0]: c["W"] // 2, par[1]: c["W"] - c["W"] // 2}
+        else:
+            f = min(carga, key=lambda k: (carga[k], k))
+            c["fase"] = f
+            c["por_fase"] = {f: c["W"]}
+        for k, w in c["por_fase"].items():
+            carga[k] += w
     return carga
 
 
@@ -261,7 +285,7 @@ def escrever(doc, pts, circuitos, m):
                     break
             else:
                 txt(s, x, y + 0.22 * m, h)
-        elif p["tipo"] in ("tug", "int+tug"):
+        elif p["tipo"] in ("tug", "int+tug", "tue"):
             # nº do circuito (ciano) fora do triângulo, ao lado da ponta
             h = 9.64 * esc
             s = str(p["circ"])
@@ -327,7 +351,7 @@ def quadro(doc, circuitos, carga, m, origem):
         desc = f"{c['tipo']} - {locais}"
         if len(desc) > 58:
             desc = desc[:56] + "..."
-        fa = {k: (str(c["W"]) if c["fase"] == k else "") for k in "ABC"}
+        fa = {k: str(c["por_fase"].get(k, "")) for k in "ABC"}
         linhas.append([str(c["n"]), desc, f"{c['V']} V", str(c["W"]),
                        f"{c['Ip']:.2f}".replace(".", ","), f"{c['fio']:g}".replace(".", ","),
                        f"{c['fca']:.2f}".replace(".", ","), f"{c['Ic']:.2f}".replace(".", ","),
@@ -409,7 +433,7 @@ def main():
     print(f"Fases: A={carga['A']} B={carga['B']} C={carga['C']}  |  A+B+C = "
           f"{sum(carga.values())} = total {tot}")
     assert sum(carga.values()) == tot
-    assert all(c["W"] < LIMITE_W or c["Id"] > 10 for c in circuitos)
+    assert all(c["W"] < LIMITE_W or c["V"] != 127 or c["Id"] > 10 for c in circuitos)
 
     sem_letra = [p for p in pts if p["tipo"] in ("int", "int+tug") and p["letra"] == "?"]
     if sem_letra:

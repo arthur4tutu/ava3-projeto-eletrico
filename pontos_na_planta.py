@@ -27,7 +27,9 @@ import importar_planta as ip
 
 REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
                         "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
-BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1", "ADCE_TM_2P"]
+BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1", "ADCE_TM_2P", "ADCE_TA_2PT",
+          "Adce_QDG-E"]
+ESC_QD_CM = 54
 ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
 ESC_TOMADA_CM = 81
 H_TEXTO_LUZ_CM = 5.4
@@ -57,6 +59,14 @@ SOCIAL = ("SALA", "JANTAR", "ESTAR", "CIRC", "CORREDOR", "HALL", "COZINHA", "COP
 
 
 APP_PONTO = "AVA3PONTO"
+# TUEs (Arthur, 11/12/2026): chuveiro 5400 W / 220 V em TODO banheiro por padrão; quem
+# decide é o contratante — se vier lista (--tues arquivo.json), a lista manda.
+W_CHUVEIRO = 5400
+BTU_W = {12000: 1690, 18000: 2570}   # Tab. 06 da Coletânea EDP (só o que está no caderno)
+H_ROTULO_TUE_CM = 10.5
+BANHEIROS = ("BANH", "WC", "LAVABO", "BWC")
+QD_COMUM = ("CIRC", "CORREDOR", "HALL", "PASSAGEM")
+QD_ACEITA = ("SALA", "ESTAR", "JANTAR", "COZINHA", "COPA")
 
 
 def marca(ref, **info):
@@ -615,6 +625,9 @@ def main():
     ap.add_argument("--saida", default="saida")
     ap.add_argument("--duas-luzes", nargs="*", default=[], metavar="CÔMODO",
                     help="cômodos com 2 luminárias (ex.: SALA COZINHA)")
+    ap.add_argument("--tues", metavar="ARQUIVO.json",
+                    help="lista de TUEs do contratante (ver casas/ava3_tues.json); sem ela: "
+                         "só chuveiro de 5400 W em cada banheiro")
     a = ap.parse_args()
     duas = {ip.sem_acento(n) for n in a.duas_luzes}
 
@@ -665,11 +678,43 @@ def main():
     doc.layers.get(LAYER_DIAGONAIS).dxf.plot = 0
     ms = doc.modelspace()
 
+    figura = []
+    # QD primeiro (Arthur: "no meio da casa, numa parede que não conflita com nada"): o
+    # centro de cargas sai da previsão da NBR de cada cômodo + as TUEs da lista; a parede
+    # escolhida fica reservada (entra como "móvel") para tomada/interruptor não caírem nela
+    pesos = []
+    for c in comodos:
+        g = c.get("geo_final")
+        if g is None:
+            continue
+        pv = ip.previsao(c["nome_final"], g.area / m ** 2, g.length / m)
+        w = (pv["iluminacao_W"] or 0) + sum(pv["tugs"])
+        pesos.append((g.centroid.x, g.centroid.y, w))
+    for t in _lista_tues(a.tues, comodos):
+        c = next((c for c in comodos if c.get("geo_final") is not None and
+                  ip.sem_acento(t["comodo"]) in ip.sem_acento(c["nome_final"] or "")), None)
+        if c is not None:
+            pesos.append((c["geo_final"].centroid.x, c["geo_final"].centroid.y, t["W"]))
+    qd = quadro_distribuicao(pesos, comodos, portas, tinta, tinta_janelas, moveis_tudo,
+                             linhas_parede, ms, figura, m, esc)
+    if qd is not None:
+        reserva = Point(qd).buffer(0.45 * m)
+        moveis_u = unary_union([moveis_u, reserva])
+        moveis_tudo = unary_union([moveis_tudo, reserva])
+    # TUEs logo depois (chuveiro, ar, máquina): pegam a parede antes das tomadas comuns, e o
+    # lugar delas também fica reservado
+    n_tue = tues(a.tues, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede, ms,
+                 figura, m, esc)
+    res_t = [Point(e.dxf.insert.x, e.dxf.insert.y).buffer(0.35 * m) for e in ms.query("INSERT")
+             if e.has_xdata(APP_PONTO) and '"tue"' in e.get_xdata(APP_PONTO)[0][1]]
+    if res_t:
+        moveis_u = unary_union([moveis_u] + res_t)
+        moveis_tudo = unary_union([moveis_tudo] + res_t)
+
     conferencia = []
     total_int = [0]
     print(f"{'CÔMODO':<22} LUZ      TOMADAS")
     n_luz = n_tom = 0
-    figura = []
     raio_int = max(e.dxf.radius for e in doc.blocks["ADCE_INTS1"]
                    if e.dxftype() == "CIRCLE") * ESC_TOMADA_CM * esc
     for c in comodos:
@@ -1070,6 +1115,9 @@ def main():
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
               f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
 
+
+    rotulos_tue(ms, m)
+
     # conferência: cada canto do X tem de cair na face exata da parede (ou na ponta dela)
     print("\nConferência das diagonais (cada lado do X na face da parede do DXF):")
     ruim = 0
@@ -1093,8 +1141,353 @@ def main():
     # a figura principal é o PRÓPRIO DXF desenhado (os símbolos de verdade do Arthur)
     _png_cad(base + ".dxf", base + ".png", unary_union([cc["geo_final"] for cc in comodos
                                        if cc.get("geo_final") is not None]).bounds, m)
-    print(f"\n{n_luz} luminárias, {total_int[0]} interruptores e {n_tom} tomadas. Original sem alteração.")
+    print(f"\n{n_luz} luminárias, {total_int[0]} interruptores, {n_tom} tomadas, {n_tue} TUE(s)"
+          f"{' e o QD' if qd else ''}. Original sem alteração.")
     print(f"Salvo: {base}.dxf, {base}.png (desenho) e {base}_esquema.png")
+
+
+# ----------------------------------------------------------------------------- TUEs e QD
+def _linhas_de(ms, chaves):
+    """Linhas (e linhas dos blocos) das layers do arquiteto com essas chaves no nome —
+    eletrodomésticos, louças, bancadas."""
+    out = []
+    for e in ms:
+        lay = ip.sem_acento(e.dxf.layer)
+        if not any(k in lay for k in chaves):
+            continue
+        ents = list(e.virtual_entities()) if e.dxftype() == "INSERT" else [e]
+        for v in ents:
+            try:
+                if v.dxftype() == "LINE":
+                    out.append([(v.dxf.start.x, v.dxf.start.y), (v.dxf.end.x, v.dxf.end.y)])
+                elif v.dxftype() == "LWPOLYLINE":
+                    pts_ = [(x, y) for x, y in v.get_points("xy")]
+                    if len(pts_) > 1:
+                        out.append(pts_ + ([pts_[0]] if v.closed else []))
+                elif v.dxftype() in ("CIRCLE", "ARC", "ELLIPSE", "SPLINE", "POLYLINE"):
+                    pts_ = [(p_.x, p_.y) for p_ in v.flattening(1.0)] if hasattr(v, "flattening") else []
+                    if len(pts_) > 1:
+                        out.append(pts_)
+            except Exception:
+                continue
+    return [o for o in out if len(set(o)) > 1]
+
+
+def _duchas(ms, g, m):
+    """Chuveiro desenhado pelo arquiteto dentro do cômodo: bloco da layer de louças,
+    comprido e fino (braço de 30 a 80 cm, até 20 cm de largura) com círculo (a ducha).
+    Devolve o ponto do braço que encosta na parede."""
+    from ezdxf import bbox as _bb
+    out = []
+    for e in ms.query("INSERT"):
+        if "SANIT" not in ip.sem_acento(e.dxf.layer):
+            continue
+        p0 = Point(e.dxf.insert.x, e.dxf.insert.y)
+        if not g.buffer(0.20 * m).contains(p0):
+            continue
+        try:
+            b = _bb.extents([e])
+            ents = [v.dxftype() for v in e.virtual_entities()]
+        except Exception:
+            continue
+        lados = sorted((b.size.x, b.size.y))
+        if "CIRCLE" in ents and lados[0] <= 0.20 * m and 0.30 * m <= lados[1] <= 0.80 * m:
+            cantos = [Point(b.extmin.x, b.extmin.y), Point(b.extmax.x, b.extmax.y),
+                      Point(b.extmin.x, b.extmax.y), Point(b.extmax.x, b.extmin.y)]
+            out.append(min(cantos, key=lambda q: q.distance(g.exterior)))
+    return out
+
+
+def _ocupados(ms, m):
+    """Posições dos pontos já postos (para não pôr nada em cima)."""
+    return [Point(e.dxf.insert.x, e.dxf.insert.y) for e in ms.query("INSERT")
+            if e.has_xdata(APP_PONTO)]
+
+
+def _candidatos(g, tinta, portas, m, ocup, moveis, folga_ponto=0.40, margem=0.25):
+    """Pontos da parede livres (longe de canto, porta, móvel e de outros pontos), de
+    5 em 5 cm, com o comprimento do trecho livre onde cada um está."""
+    borda = g.exterior
+    out = []
+    for a_, b_ in trechos_livres(g, tinta, portas, m, [], moveis):
+        if b_ - a_ < 2 * margem * m:
+            continue
+        s_ = a_ + margem * m
+        while s_ <= b_ - margem * m:
+            q = borda.interpolate(s_)
+            if all(q.distance(o) >= folga_ponto * m for o in ocup):
+                out.append((s_, q, b_ - a_, (a_ + b_) / 2))
+            s_ += 0.05 * m
+    return out
+
+
+ROTULOS_PEND = []
+
+
+def _caixa_texto(t, m):
+    """Retângulo aproximado de um TEXT/MTEXT (sem depender de fonte)."""
+    if t.dxftype() == "MTEXT":
+        h = t.dxf.char_height
+        txt_ = t.plain_text().split("\n")
+        w = 0.75 * h * max(len(l_) for l_ in txt_)
+        hh = h * 1.3 * len(txt_)
+        q = t.dxf.insert
+        ap = t.dxf.get("attachment_point", 1)
+        cx_ = q.x + w / 2 * (1 - (ap - 1) % 3)
+        cy_ = q.y - hh / 2 * (1 - (ap - 1) // 3)   # 1-3 topo, 4-6 meio, 7-9 base
+        cy_ = q.y - hh / 2 if ap <= 3 else (q.y if ap <= 6 else q.y + hh / 2)
+        cx_ = q.x + w / 2 if (ap - 1) % 3 == 0 else (q.x if (ap - 1) % 3 == 1 else q.x - w / 2)
+    else:
+        h = t.dxf.height
+        w = 0.75 * h * len(t.dxf.text) * t.dxf.get("width", 1)
+        hh = h
+        hal, val = t.dxf.get("halign", 0), t.dxf.get("valign", 0)
+        q = t.dxf.align_point if (hal or val) and t.dxf.hasattr("align_point") else t.dxf.insert
+        cx_ = q.x + w / 2 if hal == 0 else (q.x if hal in (1, 4) else q.x - w / 2)
+        cy_ = q.y + hh / 2 if val in (0, 1) else (q.y if val == 2 else q.y - hh / 2)
+    return LineString([(cx_ - w / 2, cy_ - hh / 2), (cx_ + w / 2, cy_ + hh / 2)]).envelope
+
+
+def rotulos_tue(ms, m):
+    """Escreve os rótulos das TUEs ("5400W", "Ar 12000 btu") no lado mais livre: depois da
+    ponta do símbolo, para dentro do cômodo; desliza para o lado se bater em texto/ponto."""
+    from ezdxf import bbox as _bb
+    for px, py, nx, ny, ponta, rot_txt, esc, g in ROTULOS_PEND:
+        h = H_ROTULO_TUE_CM * esc
+        larg = 0.62 * h * len(rot_txt)
+        perto = []
+        for t in ms.query("TEXT MTEXT"):
+            if abs(t.dxf.insert.x - px) < 4 * m and abs(t.dxf.insert.y - py) < 4 * m:
+                perto.append(_caixa_texto(t, m).buffer(0.05 * m))
+        for e in ms.query("INSERT"):
+            if e.has_xdata(APP_PONTO) and abs(e.dxf.insert.x - px) < 3 * m and abs(e.dxf.insert.y - py) < 3 * m:
+                if abs(e.dxf.insert.x - px) < 1e-6 and abs(e.dxf.insert.y - py) < 1e-6:
+                    continue
+                try:
+                    b = _bb.extents([e], fast=True)
+                    perto.append(LineString([(b.extmin.x, b.extmin.y), (b.extmax.x, b.extmax.y)]).envelope)
+                except Exception:
+                    pass
+        ocupado = unary_union(perto) if perto else Point(0, 0).buffer(0)
+        opc = []
+        for dist in (0.06, 0.20, 0.40):
+            for lat in (0, 0.25, -0.25, 0.45, -0.45, 0.70, -0.70, 0.95, -0.95):
+                cx_ = px + nx * (ponta + dist * m + larg / 2) - ny * lat * m
+                cy_ = py + ny * (ponta + dist * m + larg / 2) + nx * lat * m
+                caixa = LineString([(cx_ - larg / 2, cy_ - h * 0.6), (cx_ + larg / 2, cy_ + h * 0.6)]).envelope
+                # o rótulo fica DENTRO do cômodo da TUE (nunca no cômodo vizinho)
+                fora = caixa.area - caixa.intersection(g.buffer(-0.03 * m)).area
+                opc.append((fora > 1e-6, caixa.intersection(ocupado).area, abs(lat) + dist, cx_, cy_))
+        _, _, _, tx, ty = min(opc)
+        ms.add_text(rot_txt, height=h, dxfattribs={"layer": LAYER_TEXTO}) \
+            .set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+
+
+def _por_tue(g, s_, ms, bloco, rot_txt, info, figura, m, esc):
+    (px, py), (nx, ny) = ponto_e_direcao(g, s_, m)
+    sc = ESC_TOMADA_CM * esc
+    _r = ms.add_blockref(bloco, (px, py), dxfattribs={
+        "layer": LAYER_PONTOS, "xscale": sc, "yscale": sc, "zscale": sc,
+        "rotation": math.degrees(math.atan2(ny, nx))})
+    marca(_r, **info)
+    # o rótulo é escrito no FIM (rotulos_tue), quando todos os pontos e textos já existem,
+    # para não cair em cima de nada
+    ROTULOS_PEND.append((px, py, nx, ny, 0.376 * sc, rot_txt, esc, g))
+    figura.append(("T", px, py, nx, ny, rot_txt))
+    return px, py
+
+
+def _lista_tues(arquivo, comodos):
+    """Lista do contratante. Sem lista: chuveiro de 5400 W em todo banheiro (Arthur)."""
+    import json
+    nomes = [c["nome_final"] for c in comodos if c.get("geo_final") is not None and c["nome_final"]]
+    banhs = [n for n in nomes if any(k in ip.sem_acento(n) for k in BANHEIROS)]
+    if not arquivo:
+        return [{"comodo": n, "tipo": "chuveiro", "W": W_CHUVEIRO, "V": 220} for n in banhs]
+    d = json.load(open(arquivo, encoding="utf-8"))
+    lista = []
+    ch = d.get("chuveiros", "todos")
+    if ch == "todos":
+        lista += [{"comodo": n, "tipo": "chuveiro", "W": W_CHUVEIRO, "V": 220} for n in banhs]
+    elif isinstance(ch, list):
+        lista += [{"comodo": n, "tipo": "chuveiro", "W": W_CHUVEIRO, "V": 220} for n in ch]
+    for t in d.get("tues", []):
+        for _ in range(int(t.get("qtd", 1))):
+            t2 = dict(t)
+            t2.pop("qtd", None)
+            if t2["tipo"] == "ar":
+                if "W" not in t2:
+                    if t2.get("btu") not in BTU_W:
+                        raise SystemExit(f"Ar de {t2.get('btu')} BTU: potência não está na Tab. 06"
+                                         " do caderno — informar \"W\" na lista (não invento).")
+                    t2["W"] = BTU_W[t2["btu"]]
+                t2.setdefault("V", 220)
+            elif t2["tipo"] == "chuveiro":
+                t2.setdefault("W", W_CHUVEIRO)
+                t2.setdefault("V", 220)
+            else:
+                if "W" not in t2 or "V" not in t2:
+                    raise SystemExit(f"TUE {t2}: falta W ou V na lista (não invento).")
+            lista.append(t2)
+    return lista
+
+
+def tues(arquivo, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede, ms, figura, m, esc):
+    """Põe cada TUE da lista no seu cômodo.
+    - Chuveiro (ADCE_TA_2PT, 2,00 m, 220 V): na parede mais LONGE da porta (é onde fica o
+      box), longe da tomada e do interruptor.
+    - Ar-condicionado (ADCE_TA_2PT, 2,00 m): no meio do maior trecho livre de parede que dá
+      para FORA (condensadora), sem janela nem armário; se não houver, qualquer parede.
+    - Outras (máquina de lavar 127 V...): tomada média ADCE_TM_2P na parede livre mais longe
+      da porta."""
+    lista = _lista_tues(arquivo, comodos)
+    if not lista:
+        return 0
+    casa_fechada = unary_union([c["geo_final"] for c in comodos if c.get("geo_final") is not None
+                                and not any(k in ip.sem_acento(c["nome_final"] or "") for k in EXTERNOS)])
+    louca = unary_union([LineString(l_) for l_ in _linhas_de(ms, ("SANIT", "BANCAD", "DOMEST"))]
+                        or [Point(0, 0).buffer(0)])
+    print("\nTUEs" + (" (lista do contratante)" if arquivo else " (padrão: chuveiro em todo banheiro)") + ":")
+    n = 0
+    for t in lista:
+        alvo = ip.sem_acento(t["comodo"])
+        c = next((c for c in comodos if c.get("geo_final") is not None
+                  and ip.sem_acento(c["nome_final"] or "") == alvo), None) or \
+            next((c for c in comodos if c.get("geo_final") is not None
+                  and alvo in ip.sem_acento(c["nome_final"] or "")), None)
+        if c is None:
+            print(f"  ! {t['tipo']} {t['W']} W: cômodo '{t['comodo']}' não achado na planta")
+            continue
+        g = c["geo_final"]
+        ocup = _ocupados(ms, m)
+        portas_c = [p for p in portas if Point(p["dobradica"]).distance(g) < 0.3 * m]
+        def longe_porta(q):
+            return min([q.distance(Point(p["dobradica"])) for p in portas_c] or [0])
+        escolha = None
+        if t["tipo"] == "ar":
+            tues_aqui = [Point(e.dxf.insert.x, e.dxf.insert.y) for e in ms.query("INSERT")
+                         if e.has_xdata(APP_PONTO) and '"tue"' in e.get_xdata(APP_PONTO)[0][1]
+                         and g.buffer(0.1 * m).contains(Point(e.dxf.insert.x, e.dxf.insert.y))]
+            # o ar fica alto (2,00 m): pode ficar perto de tomada baixa, desde que os
+            # símbolos não se encostem (30 cm)
+            cands = [k for k in _candidatos(g, tinta, portas, m, ocup, moveis_u, 0.30)
+                     if k[1].distance(tinta_janelas) > 0.30 * m
+                     and all(k[1].distance(o) >= 1.5 * m for o in tues_aqui)]
+            def fora(k):
+                (px, py), (nx, ny) = ponto_e_direcao(g, k[0], m)
+                return not casa_fechada.contains(Point(px - nx * 0.40 * m, py - ny * 0.40 * m))
+            ext = [k for k in cands if fora(k)]
+            pool = ext or cands
+            if pool:
+                maior = max(k[2] for k in pool)
+                # meio do maior trecho livre (o ar fica centralizado na parede)
+                escolha = min((k for k in pool if k[2] >= maior - 1e-6), key=lambda k: abs(k[0] - k[3]))
+            bloco = "ADCE_TA_2PT"
+            rot = f"Ar {t['btu']} btu" if t.get("btu") else f"{t['W']}W"
+        elif t["tipo"] == "chuveiro" and _duchas(ms, g, m):
+            # o arquiteto desenhou o chuveiro (braço na parede): a TUE vai na MESMA parede,
+            # ao lado do braço (25 a 60 cm), sem encostar no desenho dele
+            borda = g.exterior
+            alvos = [borda.project(d_) for d_ in _duchas(ms, g, m)]
+            cands = _candidatos(g, tinta, portas, m, ocup, None, 0.40)
+            perto = [k for k in cands for s0 in alvos
+                     if 0.25 * m <= abs(k[0] - s0) <= 0.60 * m]
+            if perto:
+                escolha = min(perto, key=lambda k: min(abs(abs(k[0] - s0) - 0.30 * m) for s0 in alvos))
+            bloco = "ADCE_TA_2PT"
+            rot = f"{t['W']}W"
+        else:
+            # chuveiro/máquina: nunca em cima de vaso, pia ou bancada (louças do arquiteto)
+            cands = [k for k in (_candidatos(g, tinta, portas, m, ocup, moveis_u, 0.60) or
+                                 _candidatos(g, tinta, portas, m, ocup, None, 0.60))
+                     if louca.is_empty or k[1].distance(louca) > 0.40 * m]
+            if cands:
+                escolha = max(cands, key=lambda k: (round(longe_porta(k[1]) / (0.10 * m)),
+                                                    -abs(k[0] - k[3])))
+            bloco = "ADCE_TA_2PT" if t["V"] == 220 else "ADCE_TM_2P"
+            rot = f"{t['W']}W"
+        if escolha is None:
+            print(f"  ! {t['tipo']} {t['W']} W em {c['nome_final']}: sem parede livre — conferir")
+            continue
+        info = {"tipo": "tue", "comodo": c["nome_final"], "W": t["W"], "V": t["V"], "sub": t["tipo"]}
+        if t.get("btu"):
+            info["btu"] = t["btu"]
+        _por_tue(g, escolha[0], ms, bloco, rot, info, figura, m, esc)
+        n += 1
+        print(f"  {c['nome_final']:<22} {t['tipo']:<9} {t['W']} W / {t['V']} V  ({bloco})")
+    return n
+
+
+def quadro_distribuicao(pesos, comodos, portas, tinta, tinta_janelas, moveis_tudo, linhas_parede,
+                        ms, figura, m, esc):
+    """QD no CENTRO DE CARGAS (Arthur, 11/12/2026: "no meio da casa, numa parede que não
+    conflita com nada"): média das posições de todos os pontos pesada pela potência; o QD
+    vai na parede livre mais perto, de preferência na circulação/hall (senão sala, jantar
+    ou cozinha). Nunca banheiro, quarto, porta, móvel, janela ou em cima de outro ponto."""
+    sx = sum(x * w for x, _, w in pesos)
+    sy = sum(y * w for _, y, w in pesos)
+    sw = sum(w for _, _, w in pesos)
+    if sw == 0:
+        return None
+    centro = Point(sx / sw, sy / sw)
+    ocup = _ocupados(ms, m)
+    extras = [LineString(pp_) for pp_ in _linhas_de(ms, ("DOMEST", "SANIT", "BANCAD"))]
+    obst = unary_union([moveis_tudo] + extras) if extras else moveis_tudo
+    chuv = [Point(e.dxf.insert.x, e.dxf.insert.y) for e in ms.query("INSERT")
+            if e.has_xdata(APP_PONTO) and '"chuveiro"' in e.get_xdata(APP_PONTO)[0][1]]
+    banh = unary_union([c["geo_final"] for c in comodos if c.get("geo_final") is not None
+                        and any(k in ip.sem_acento(c["nome_final"] or "") for k in BANHEIROS)]
+                       or [Point(0, 0).buffer(0)])
+    melhor = None
+    for c in comodos:
+        g = c.get("geo_final")
+        nome = ip.sem_acento(c.get("nome_final") or "")
+        if g is None:
+            continue
+        if any(k in nome for k in QD_COMUM):
+            pen = 0.0
+        elif any(k in nome for k in QD_ACEITA):
+            pen = 1.5          # sala/jantar/cozinha só se a circulação estiver bem mais longe
+        else:
+            continue
+        for s_, q, _, _ in _candidatos(g, tinta, portas, m, ocup, obst, 0.35, 0.30):
+            if q.distance(tinta_janelas) <= 0.40 * m or any(q.distance(o) < 1.5 * m for o in chuv):
+                continue
+            (px, py), (nx, ny) = ponto_e_direcao(g, s_, m)
+            # a caixa (≈ 42 x 11 cm) inteira dentro do cômodo, sem encostar em móvel/parede
+            ux, uy = -ny, nx
+            caixa = LineString([(px + nx * 0.07 * m - ux * 0.21 * m, py + ny * 0.07 * m - uy * 0.21 * m),
+                                (px + nx * 0.07 * m + ux * 0.21 * m, py + ny * 0.07 * m + uy * 0.21 * m)]
+                               ).buffer(0.01 * m)
+            if caixa.intersects(linhas_parede) or (not obst.is_empty and
+                                                   caixa.buffer(0.10 * m).intersects(obst)):
+                continue
+            if banh.contains(Point(px - nx * 0.40 * m, py - ny * 0.40 * m)):
+                continue                                   # parede molhada (banheiro atrás)
+            if any(no_giro(pt, Point(px + nx * 0.08 * m, py + ny * 0.08 * m), 0.25 * m, m) for pt in portas):
+                continue
+            nota = q.distance(centro) / m + pen
+            if melhor is None or nota < melhor[0]:
+                melhor = (nota, c["nome_final"], px, py, nx, ny)
+    if melhor is None:
+        print("\n  ! QD: nenhuma parede livre na circulação/sala/jantar/cozinha — decidir com o Arthur")
+        return None
+    _, nome_c, px, py, nx, ny = melhor
+    sc = ESC_QD_CM * esc
+    # no bloco do Arthur a face da parede é a linha de cima (y = 0,05) e a caixa desce
+    # para -y: o -y local aponta para dentro do cômodo
+    ins = (px + nx * 0.05 * sc, py + ny * 0.05 * sc)
+    _r = ms.add_blockref("Adce_QDG-E", ins, dxfattribs={
+        "layer": LAYER_PONTOS, "xscale": sc, "yscale": sc, "zscale": sc,
+        "rotation": math.degrees(math.atan2(ny, nx)) + 90})
+    marca(_r, tipo="qd", comodo=nome_c, W=0)
+    tx, ty = px + nx * 0.30 * m, py + ny * 0.30 * m
+    ms.add_text("QD", height=H_ROTULO_TUE_CM * esc, dxfattribs={"layer": LAYER_TEXTO}) \
+        .set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+    figura.append(("Q", px, py, nx, ny, "QD"))
+    print(f"\nQD (Adce_QDG-E, h = 1,50 m): {nome_c}, a {centro.distance(Point(px, py)) / m:.2f} m "
+          f"do centro de cargas ({sw:.0f} W no total)")
+    return (px, py)
 
 
 def _blocos_jardim(doc):

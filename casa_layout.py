@@ -150,7 +150,12 @@ def caixa_texto(e):
     base = {0: y, 1: y, 2: y - h / 2, 3: y - h}[valign]
     y1 = base - (0.29 * h if any(c in _DESCE for c in s) else 0.0)
     y2 = base + h * (1.25 if any(c in _ACENTO for c in s) else 1.0)
-    rot = math.radians(e.dxf.get("rotation", 0.0))
+    rot_g = e.dxf.get("rotation", 0.0)
+    if (e.dxf.get("text_generation_flag", 0) & 6) == 6:
+        # "de trás para frente" + "de cabeça para baixo" = girar 180°: com rotação 180 o
+        # texto aparece NORMAL no AutoCAD (nomes de cômodo do arquiteto no AVA3)
+        rot_g += 180.0
+    rot = math.radians(rot_g % 360.0)
     if abs(rot) < 1e-9:
         return (x0, y1, x0 + w, y2)
     c, sn = math.cos(rot), math.sin(rot)
@@ -167,14 +172,23 @@ def caixa_texto_real(e):
     risquinhos e eletroduto passavam por cima do nome no AutoCAD."""
     r = caixa_texto(e)
     estilo = e.dxf.get("style", "Standard") or "Standard"
-    if estilo.upper() != "ROMANS":
-        return r          # só a ROMANS tem a largura medida e calibrada no AutoCAD do Arthur
+    fonte = ""
+    try:
+        if e.doc is not None and estilo in e.doc.styles:
+            fonte = (e.doc.styles.get(estilo).dxf.get("font", "") or "").lower()
+    except Exception:
+        pass
+    if estilo.upper() != "ROMANS" and "romans" not in fonte:
+        # só a ROMANS tem a largura medida e calibrada no AutoCAD do Arthur (no AVA3 o
+        # STANDARD também usa romans.shx: mesma largura)
+        return r
     try:
         wr = largura_romans(e.dxf.text, e.dxf.height, estilo, e.doc)
     except Exception:
         return r
     w = r[2] - r[0]
-    if wr <= w or abs(e.dxf.get("rotation", 0.0)) > 1e-6:
+    rot_g = e.dxf.get("rotation", 0.0) + (180.0 if (e.dxf.get("text_generation_flag", 0) & 6) == 6 else 0.0)
+    if wr <= w or min(rot_g % 360.0, 360.0 - rot_g % 360.0) > 1e-6:
         return r
     extra = wr - w
     h = e.dxf.get("halign", 0)

@@ -99,6 +99,9 @@ def seg_no_ret(p, q, r):
 def tbox(s, x, y, h, align):
     """Caixa REAL do texto (mesma regra de casa_layout.caixa_texto), antes de escrevê-lo."""
     wd = largura_texto(s, h, ESTILO_TXT, _DOC[0])
+    if ESTILO_TXT.upper() == "ROMANS":
+        # mesma medida do conferidor (largura REAL da ROMANS no AutoCAD do Arthur)
+        wd = max(wd, largura_romans(s, h, ESTILO_TXT, _DOC[0]))
     x1 = {"ml": x, "mc": x - wd / 2, "mr": x - wd}[align]
     base = y - h / 2
     return (x1, base - (0.29 * h if any(c in _DESCE for c in s) else 0.0),
@@ -620,7 +623,7 @@ class Fiacao:
         tentativas = 0
         while total and tentativas < 60:
             melhorou = False
-            for bid in sorted(ruins):
+            for bid in sorted(ruins, key=lambda k: self._centro(uso[k][0])):
                 for a in range(1, len(opcoes[bid])):
                     if idx.get(bid, 0) == a:
                         continue
@@ -679,6 +682,10 @@ class Fiacao:
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
                      (9, 14, 20, 28, 38, 50, 65, 80)),
                     (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
+        # 3ª (só grupo GRANDE, 8+ circuitos, que não coube): raminho até 1,30 m, ainda no
+        # mesmo cômodo e sem atravessar parede (tronco cheio em circulação pequena)
+        if len(clusters) >= 8:
+            passadas.append((tuple(k / 50 for k in range(3, 48)), (95, 110, 130)))
         # raminho como no AVA3: sai da ponta da base inclinado (~65° com a horizontal), seguindo
         # para fora da base, até encostar no eletroduto. Só se não couber assim, usa a normal.
         ang = math.radians(65)
@@ -711,6 +718,13 @@ class Fiacao:
                             continue
                         lider = (cp, ponta)
                         if any(seg_no_ret(cp, ponta, o) for o, _ in self.textos):
+                            continue
+                        # nem passa por cima de símbolo (bolinha do interruptor, tomada, luz):
+                        # o começo, encostado no próprio eletroduto, não conta
+                        m1 = (cp[0] + 0.12 * (bx - cp[0]), cp[1] + 0.12 * (by - cp[1]))
+                        if any(seg_no_ret(m1, ponta, b_["ret"]) for b_ in getattr(self, "blocos", [])
+                               if not dentro_ret(cp, (b_["ret"][0] - 2, b_["ret"][1] - 2,
+                                                      b_["ret"][2] + 2, b_["ret"][3] + 2))):
                             continue
                         # raminho reto: não cruza nem encosta em NENHUM outro eletroduto
                         if any(d_seg_seg(cp, ponta, p, q) < 1.0

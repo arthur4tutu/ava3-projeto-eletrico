@@ -101,14 +101,25 @@ class FiacaoPlanta(Fiacao):
                 x0, x1, y0 = min(corpo), max(corpo), min(ys)
                 tras = [(mundo(b, x0 + (x1 - x0) * (k + 0.5) / 4, y0), _rot_dir(b, 0, -1))
                         for k in range(4)]
-                b["portas"] = frente + tras
+                # + 2 PONTAS (em cima e embaixo do QD): o eletroduto sobe/desce POR DENTRO da
+                # parede e entra no teto do cômodo vizinho sem atravessar o quarto de trás
+                # (Arthur, 12/12/2026: tronco da circulação passando pela porta do quarto)
+                ym = (y0 + max(ys)) / 2
+                pontas = [(mundo(b, x0, ym), _rot_dir(b, -1, 0)), (mundo(b, x1, ym), _rot_dir(b, 1, 0))]
+                b["portas"] = frente + tras + pontas
+            elif b.get("recebe") and not b.get("alimenta"):
+                # tomada alimentada pela vizinha da mesma parede: o eletroduto curto chega por
+                # um "ombro" do triângulo (canto da base), quase ao longo da parede, um pouco para dentro do cômodo
+                from conectar_eletrodutos import _rot_dir, mundo
+                b["portas"] = [(mundo(b, 0.121, 0.108), _rot_dir(b, 0.4, 0.9165)),
+                               (mundo(b, 0.121, -0.108), _rot_dir(b, 0.4, -0.9165))]
             elif b.get("alimenta"):
                 # tomada que alimenta a vizinha: além da ponta, os 2 "ombros" do triângulo
-                # (cantos da base), saindo de lado, ao longo da parede — pontos diferentes
+                # (cantos da base), quase ao longo da parede, um pouco para dentro do cômodo — pontos diferentes
                 from conectar_eletrodutos import _rot_dir, mundo
                 b["portas"] = fz.portas(self.doc, b) + [
-                    (mundo(b, 0.121, 0.108), _rot_dir(b, 0, 1)),
-                    (mundo(b, 0.121, -0.108), _rot_dir(b, 0, -1))]
+                    (mundo(b, 0.121, 0.108), _rot_dir(b, 0.4, 0.9165)),
+                    (mundo(b, 0.121, -0.108), _rot_dir(b, 0.4, -0.9165))]
             else:
                 b["portas"] = fz.portas(self.doc, b)
         return b["portas"]
@@ -190,6 +201,13 @@ class FiacaoPlanta(Fiacao):
                 c = (e.dxf.center.x, e.dxf.center.y)
                 self.segs += list(zip(pts, pts[1:]))
                 self.segs += [(c, pts[0]), (c, pts[-1])]
+        # batentes, dobradiças e folha desenhados em linhas na layer das portas: o
+        # conferidor olha essas linhas, então o planejamento também desvia delas
+        for e in self.ms:
+            if e.dxftype() == "LINE" and "PORTA" in e.dxf.layer.upper():
+                a_, b_ = (e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)
+                if math.dist(a_, b_) > 0.05:
+                    self.segs.append((a_, b_))
         self.segs_portas = list(self.segs)
         self.portas_pts = []
         for a, b in self.segs_portas:
@@ -217,6 +235,28 @@ class FiacaoPlanta(Fiacao):
             caixas[id(hub)] = (hub, list(pontos.get(nome, [])))
             secs = [pt for pt in pontos.get(nome, []) if pt["tipo"] == "L"]
             lst = caixas[id(hub)][1]
+            # TOMADAS VIZINHAS NA MESMA PAREDE (Arthur, 12/12/2026: "3 fios indo pro mesmo lugar,
+            # não tem necessidade"): a menos de 60 cm uma da outra, a mais longe da luminária
+            # sai da mais perto (um eletroduto só da luminária até ali)
+            hp = hub["ins"]
+            while True:
+                tts = [pt for pt in lst if pt["tipo"] == "T" and pt["b"]["nome"] != "ADCE_TA_2PT"]
+                pares = [(math.dist(a["p"], c["p"]), a, c) for a in tts for c in tts
+                         if a is not c and math.dist(a["p"], c["p"]) < 60
+                         and math.dist(a["p"], hp) <= math.dist(c["p"], hp)
+                         and a["b"]["nome"] in ("ADCE_TB_2P", "ADCE_TM_2P")
+                         and not c.get("filhos") and not a.get("pai_t")]
+                if not pares:
+                    break
+                _, pai_t, filho = min(pares, key=lambda x: x[0])
+                lst.remove(filho)
+                filho["pai_t"] = True
+                filho["b"]["recebe"] = True
+                filho["b"].pop("portas", None)
+                pai_t["b"]["alimenta"] = True
+                pai_t["b"].pop("portas", None)
+                caixas.setdefault(id(pai_t["b"]), (pai_t["b"], []))[1].append(filho)
+                pai_t.setdefault("filhos", []).append(filho)
             while len(lst) + bocas_tronco[nome] > 8:
                 if not secs:
                     # sem 2ª luminária: uma tomada passa a sair da tomada vizinha do mesmo
@@ -380,11 +420,10 @@ class FiacaoPlanta(Fiacao):
                 if toca(cx, r):
                     d = d_poli_ret(cv, r)
                     if d < 0.5:
-                        viol += CRUZA // 2
-                        motivos.append("passa sobre um texto")
-                    elif d < 2:
+                        # nome de cômodo do arquiteto: o eletroduto segue o caminho dele e o
+                        # NOME anda para um lugar livre depois (mover_rotulos) — pesa pouco
                         viol += PERTO
-                        motivos.append("encosta num texto")
+                        motivos.append("passa sobre um texto")
             if any(toca(cx, pc) for pc, _ in self.portas_pts) and porta_cruza(cv):
                 viol += CRUZA
                 motivos.append("passa sobre o arco/folha de uma porta")
@@ -520,7 +559,7 @@ class FiacaoPlanta(Fiacao):
         tentativas = 0
         while total and tentativas < 12:
             melhorou = False
-            for bid in sorted(ruins):
+            for bid in sorted(ruins, key=lambda k: self._centro(uso[k][0])):
                 for a in range(1, len(opcoes[bid])):
                     if idx.get(bid, 0) == a:
                         continue
@@ -548,6 +587,7 @@ def mover_rotulos(f, comodos):
     """Rótulo de ponto (nº, potência, '-1- a') cortado por eletroduto vai para o lugar livre
     mais perto (anel de 4 em 4 cm, até 70 cm), no mesmo cômodo, sem encostar em nada."""
     movidos, presos = 0, 0
+    lista_presos = []
     for item in f.moveis:
         e, r = item
         f1 = 1.5
@@ -556,24 +596,32 @@ def mover_rotulos(f, comodos):
             any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis)
         if not sobre and not any(fz.seg_no_ret(p, q, rf) for p, q in f.segs):
             continue
+        cxr, cyr = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        if not (f.casa[0] <= cxr <= f.casa[2] and f.casa[1] <= cyr <= f.casa[3]):
+            continue                    # notas e tabelas da prancha, fora da casa
         f.obst.remove(r)
         x0, y0 = ponto_texto(e)
         dono = next((g for _, g in comodos if g.buffer(5).contains(Point(x0, y0))), None)
         achou = None
-        for raio in range(3, 160, 3):
-            for k in range(36):
-                a = 2 * math.pi * k / 36
-                dx, dy = raio * math.cos(a), raio * math.sin(a)
-                nr = (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
-                if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
-                                             dono.contains(Point(nr[2], nr[3]))):
-                    continue
-                if not f.livre(nr, f.casa):
-                    continue
-                if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas):
-                    continue
-                achou = (dx, dy, nr)
-                break
+        # de preferência com 3 cm de folga de qualquer outro texto/símbolo (legível na
+        # impressão); só se não houver lugar assim, sem folga
+        for folga in (3, 0):
+            for raio in range(3, 160, 3):
+                for k in range(36):
+                    a = 2 * math.pi * k / 36
+                    dx, dy = raio * math.cos(a), raio * math.sin(a)
+                    nr = (r[0] + dx, r[1] + dy, r[2] + dx, r[3] + dy)
+                    if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
+                                                 dono.contains(Point(nr[2], nr[3]))):
+                        continue
+                    if not f.livre((nr[0] - folga, nr[1] - folga, nr[2] + folga, nr[3] + folga), f.casa):
+                        continue
+                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas):
+                        continue
+                    achou = (dx, dy, nr)
+                    break
+                if achou:
+                    break
             if achou:
                 break
         if achou:
@@ -585,7 +633,10 @@ def mover_rotulos(f, comodos):
         else:
             f.obst.append(r)
             presos += 1
+            lista_presos.append(f"'{e.dxf.text}' ({x0:.0f}, {y0:.0f})")
     print(f"  rótulos de ponto afastados do eletroduto: {movidos}" + (f"  | sem lugar: {presos}" if presos else ""))
+    if lista_presos:
+        print("    presos (conferir): " + ", ".join(lista_presos))
 
 
 def arvore_setores(qd, hubs_p, circs_hub, nsaidas, circs):
@@ -1090,9 +1141,19 @@ def main():
         ini = min(jp, key=lambda i: math.dist(jp[i]["p"], hub_j["ins"]))
         feito = {ini}
         arestas_j = [("hub", ini)]
+        def custo_j(ij):
+            # trecho que atravessaria um texto do arquiteto (título "ÁREA VERDE", nome de
+            # cômodo) conta 3 m a mais: a árvore liga o ponto por outro caminho
+            a_, b_ = jp[ij[0]]["p"], jp[ij[1]]["p"]
+            extra = 300 * sum(1 for r in f.reservas if fz.seg_no_ret(a_, b_, r))
+            extra += 300 * portas_no_caminho(a_, b_)               # nem por cima de porta
+            if area_j is not None and not area_j.contains(LineString([a_, b_])):
+                extra += 300                                         # nem por cima da casa
+            return math.dist(a_, b_) + extra
+        area_j = next((g.buffer(25) for n, g in comodos
+                       if g.buffer(5).contains(Point(jardim[0]["p"]))), None)
         while len(feito) < len(jp):
-            i, j = min(((i, j) for i in feito for j in jp if j not in feito),
-                       key=lambda ij: math.dist(jp[ij[0]]["p"], jp[ij[1]]["p"]))
+            i, j = min(((i, j) for i in feito for j in jp if j not in feito), key=custo_j)
             arestas_j.append((i, j))
             feito.add(j)
         filhos_j = {}
@@ -1175,7 +1236,10 @@ def main():
         bit = f"#{circs[c]['fio']:g}".replace(".", ",")
         return (str(c), bit, ticks or (["F", "F", "T"] if volt[c] == 220 else ["F", "N", "T"]), letra)
     sem = 0
-    for t in sorted(azuis, key=lambda t: -len(no_trecho[t["trecho"]])):
+    # troncos CURTOS primeiro: têm menos lugar para o grupo; o comprido acha outro ponto
+    def comp_cv(t):
+        return sum(math.dist(a, b) for a, b in zip(t["cv"], t["cv"][1:]))
+    for t in sorted(azuis, key=lambda t: (comp_cv(t), -len(no_trecho[t["trecho"]]))):
         if not f.grupo(t["B"], [cl(c) for c in no_trecho[t["trecho"]]], dono=id(t["B"])):
             sem += 1
     for y in amarelos:
@@ -1189,6 +1253,19 @@ def main():
         ja = {k[0] for k in cls}
         cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])
                                        if q["tipo"] == "T" and q.get("c")} - {int(x) for x in ja})]
+        # tomada que alimenta a vizinha: também os fios PRÓPRIOS da vizinha (ex.: retornos do
+        # interruptor da tomada com interruptor)
+        for q in pt.get("filhos", []):
+            if q["tipo"] != "T":
+                continue
+            for qq in [q] + q.get("colados", []):
+                for c, tk, lt in fios_ponto(dict(qq, tipo=qq["tipo_orig"]), volt):
+                    if not any(k[0] == str(c) and k[2] == tk for k in cls):
+                        cls.append(cl(c, tk, lt))
+        # ligação CURTA (até 45 cm) entre duas caixas vizinhas da mesma parede: leva os mesmos
+        # circuitos do grupo do eletroduto que chega na vizinha — não repete o grupo
+        if pt.get("pai_t") and sum(math.dist(a, b) for a, b in zip(y["cv"], y["cv"][1:])) < 45:
+            continue
         if cls and not f.grupo(y["B"], cls, dono=id(y["B"])):
             sem += 1
     for B, c, lets in tracejados:

@@ -673,6 +673,36 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - MESMO PONTO DA PAREDE = UM ELETRODUTO (Arthur, 12/12/2026: tomada baixa com interruptor em
     cima): pontos a menos de 5 cm um do outro recebem um eletroduto só, com os circuitos dos dois.
     Interruptores lado a lado na mesma porta (até 20 cm) também: um eletroduto só até ali.
+  - TOMADA REPETIDA NA CABECEIRA (Arthur, 12/12/2026, foto do quarto com "5 5" e 3 eletrodutos):
+    a tomada do lado da cama e a tomada com interruptor da cabeceira caíam no MESMO ponto. Lado
+    da cama que já tem a TM-IT1P não ganha outra tomada. (Quarto 2 do AVA3 passa a avisar
+    "1 sem lugar livre": a NBR pede 3 TUGs e cabem 2 — decidir com o Arthur.)
+  - TOMADAS VIZINHAS NA MESMA PAREDE (< 60 cm, mesmo cômodo): a mais longe da luminária sai da
+    mais perto (um eletroduto só da luminária até ali). A ligação curta vai de "ombro" a "ombro"
+    do triângulo (canto da base, quase ao longo da parede) e, até 45 cm, não repete o grupo de
+    risquinhos (leva os mesmos circuitos do grupo que chega na vizinha).
+  - POTÊNCIA DO LADO DE FORA: o "100w" que ficaria entre o seu ponto e um ponto vizinho vai para
+    o outro lado do próprio símbolo (o dono de cada texto é guardado quando ele é escrito).
+  - QD com mais 2 bocas nas PONTAS (em cima/embaixo, ao longo da parede): o eletroduto corre por
+    dentro da parede e entra no teto do cômodo vizinho (AVA3: QD -> circulação deixou de
+    atravessar o Quarto 2 e a porta dele).
+  - PORTA = arco + batentes + dobradiças: o planejamento desvia de TODAS as linhas da layer de
+    portas (como o conferidor), não só do arco.
+  - JARDIM: a árvore do tracejado não liga dois pontos por cima de texto do arquiteto (título
+    "ÁREA VERDE"), de porta ou da casa (+3 m na conta), e escolhe outro caminho.
+  - NOME DE CÔMODO: o eletroduto segue o caminho dele e o NOME anda para um lugar livre do
+    próprio cômodo (de preferência a 3 cm de qualquer outro texto/símbolo).
+  - MEDIDA DOS TEXTOS: os nomes do arquiteto no AVA3 vêm com rotação 180° + espelho (de trás
+    para frente e de cabeça para baixo) = texto normal; a caixa era medida do lado errado e o
+    conferidor não via eletroduto cortando nome. O STANDARD do AVA3 usa romans.shx: mesma
+    largura real da ROMANS. Grupo de risquinhos usa a mesma largura real.
+  - Raminho do grupo não passa por cima de símbolo (bolinha do interruptor, tomada, luz).
+  - Mesmo resultado a cada rodada (a ordem das caixas é pela posição, não pela memória).
+  - Grupo GRANDE (8+ circuitos) sem lugar a até 80 cm: última tentativa até 1,30 m no mesmo
+    cômodo. AVA3: o grupo do tronco circulação -> banho (10 circuitos, 1,86 m) e o do chuveiro
+    do banho (11) continuam sem lugar — circulação de 3 m² e banho pequeno: decidir com o Arthur.
+  - SEMPRE rodar o eletrodutos.py com a mesma --janela do pontos (sem ela o importar lê a prancha
+    inteira e a GARAGEM vira um polígono do tamanho da casa).
 - PORTA PARA ÁREA SEM TETO = THREE-WAY (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
   verde; "você que decide" — decisão do Claude: vale a pena, quem chega do jardim acende ali):
   cômodo (fora quarto) com porta para jardim/quintal leva three-way entre a entrada principal

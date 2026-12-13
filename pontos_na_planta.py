@@ -695,6 +695,7 @@ def main():
             doc.layers.add(nome, color=cor)
     doc.layers.get(LAYER_DIAGONAIS).dxf.plot = 0
     ms = doc.modelspace()
+    POTENCIAS = []      # (ponto x, y, normal x, y, texto da potência) — o dono de cada "100w"
 
     figura = []
     # QD primeiro (Arthur: "no meio da casa, numa parede que não conflita com nada"): o
@@ -983,9 +984,9 @@ def main():
                 marca(_r, tipo="int+tug", comodo=c["nome_final"], paralelo=True, W=w_cab)
                 pv = dict(pv, tugs=pv["tugs"][1:])
                 tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
-                ms.add_text(f"{w_cab}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w_cab}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
                     "layer": LAYER_TEXTO}).set_placement(
-                    (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                    (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
                 n_tom += 1
                 figura.append(("T", px, py, nx, ny, f"{w_cab}w"))
                 figura.append(("S", px + nx * 0.29 * m, py + ny * 0.29 * m, nx, ny, True))
@@ -1020,6 +1021,11 @@ def main():
                 if any(abs(sb - o) < 0.5 * m for o in posicoes_cama):
                     continue
                 if pegadas_cama and borda.interpolate(sb).distance(unary_union(pegadas_cama)) < 0.08 * m:
+                    continue
+                # esse lado da cama já tem a tomada com interruptor da cabeceira (TM-IT1P):
+                # não pôr outra tomada no mesmo ponto (Arthur, 12/12/2026: "5 5" repetido)
+                if any(Point(f[1], f[2]).distance(borda.interpolate(sb)) < 0.30 * m
+                       for f in figura if f[0] in ("T", "S")):
                     continue
                 posicoes_cama.append(sb)
         posicoes_cama = posicoes_cama[:len(pv["tugs"])]
@@ -1059,8 +1065,8 @@ def main():
             marca(_r, tipo="tug", comodo=c["nome_final"], W=w)
             ponta = 0.278 * ESC_TOMADA_CM * esc
             tx, ty = px + nx * (ponta + 6 * esc), py + ny * (ponta + 6 * esc)
-            ms.add_text(f"{w}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
-                "layer": LAYER_TEXTO}).set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+            POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                "layer": LAYER_TEXTO}).set_placement((tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
             n_tom += 1
             figura.append(("T", px, py, nx, ny, f"{w}w"))
         falt = len(pv["tugs"]) - len(posicoes)
@@ -1082,9 +1088,9 @@ def main():
                         w_p = pv["tugs"][len(posicoes)]
                         marca(e, tipo="int+tug", comodo=c["nome_final"], paralelo=True, W=w_p)
                         tx, ty = px + nx * 0.20 * m - ny * 0.16 * m, py + ny * 0.20 * m + nx * 0.16 * m
-                        ms.add_text(f"{w_p}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                        POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w_p}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
                             "layer": LAYER_TEXTO}).set_placement(
-                            (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                            (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
                         n_tom += 1
                         figura.append(("T", px, py, nx, ny, f"{w_p}w"))
                         posicoes = posicoes + [None]
@@ -1094,7 +1100,11 @@ def main():
             # ainda falta (decisão do Arthur, 10/12/2026): TOMADA MÉDIA (1,30 m, ADCE_TM_2P)
             # do lado da cama — fica acima do criado-mudo, então móvel baixo não atrapalha;
             # armário continua proibido
-            ocupados = [Point(f[1], f[2]) for f in figura if f[0] in ("S", "T")]
+            # só os pontos DESTE cômodo: tomada do cômodo vizinho, do outro lado da parede,
+            # não atrapalha (caixas costas com costas)
+            _dentro = g.buffer(0.04 * m)
+            ocupados = [Point(f[1], f[2]) for f in figura if f[0] in ("S", "T")
+                        and _dentro.contains(Point(f[1], f[2]))]
             for cab_p, (ux, uy), larg, sg, dd in [(cb[0], cb[1], cb[2], sg_, d_) for cb in camas
                                                   for d_ in (0.25, 0.35, 0.45, 0.55, 0.65, 0.75)
                                                   for sg_ in (1, -1)]:
@@ -1133,9 +1143,9 @@ def main():
                                           (ny * 0.2 * m, -nx * 0.2 * m))]
                     tx, ty = max(opc, key=lambda o: min([Point(o).distance(t) for t in perto_t]
                                                         or [1e9]))
-                    ms.add_text(f"{w_m}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                    POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w_m}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
                         "layer": LAYER_TEXTO}).set_placement(
-                        (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
+                        (tx, ty), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
                     n_tom += 1
                     figura.append(("T", px, py, nx, ny, f"{w_m}w"))
                     ocupados.append(q)
@@ -1146,6 +1156,28 @@ def main():
         print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
               f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
 
+
+    # POTÊNCIA DO LADO DE FORA (Arthur, 12/12/2026: "5 5" / "100w 100w" embolados): o
+    # texto de potência que ficou ENTRE o seu ponto e um ponto vizinho vai para o outro lado
+    # do próprio símbolo (espelhado na linha da normal dele)
+    simb = [f for f in figura if f[0] in ("T", "S")]
+    for (ox, oy, onx, ony), t in POTENCIAS:
+        tp = Point(t.dxf.align_point.x, t.dxf.align_point.y)
+        # vizinhos de LADO (fora do eixo do próprio símbolo: a bolinha do interruptor da
+        # tomada com interruptor fica no eixo e não conta)
+        viz = [f for f in simb if Point(f[1], f[2]).distance(Point(ox, oy)) < 0.6 * m
+               and abs(-(f[1] - ox) * ony + (f[2] - oy) * onx) > 0.08 * m]
+        if not viz:
+            continue
+        dx, dy = tp.x - ox, tp.y - oy
+        lat = -dx * ony + dy * onx          # lado do texto (perpendicular à normal do ponto)
+        if abs(lat) < 0.03 * m:
+            continue                        # texto na frente do símbolo, não de lado
+        novo = Point(tp.x + 2 * lat * ony, tp.y - 2 * lat * onx)
+        perto = min(Point(f[1], f[2]).distance(tp) for f in viz)
+        perto_n = min(Point(f[1], f[2]).distance(novo) for f in viz)
+        if perto_n > perto + 0.05 * m:
+            t.set_placement((novo.x, novo.y), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
 
     rotulos_tue(ms, m)
 
@@ -1255,6 +1287,23 @@ def _candidatos(g, tinta, portas, m, ocup, moveis, folga_ponto=0.40, margem=0.25
 ROTULOS_PEND = []
 
 
+_ROMANS = []
+
+
+def _largura_romans(s, h):
+    """Largura REAL da ROMANS no AutoCAD do Arthur (mesma conta do casa_layout.largura_romans,
+    sem importar o casa_layout, que lê a casa da linha de comando)."""
+    try:
+        if not _ROMANS:
+            from ezdxf.fonts import fonts
+            import pathlib
+            fonts.font_manager.scan_folder(pathlib.Path(__file__).parent / "fontes")
+            _ROMANS.append(fonts.make_font("romans.lff", 1.0))
+        return _ROMANS[0].text_width(s) * h * 1.35
+    except Exception:
+        return 0.0
+
+
 def _caixa_texto(t, m):
     """Retângulo aproximado de um TEXT/MTEXT (sem depender de fonte)."""
     if t.dxftype() == "MTEXT":
@@ -1289,7 +1338,15 @@ def rotulos_tue(ms, m):
         perto = []
         for t in ms.query("TEXT MTEXT"):
             if abs(t.dxf.insert.x - px) < 4 * m and abs(t.dxf.insert.y - py) < 4 * m:
-                perto.append(_caixa_texto(t, m).buffer(0.05 * m))
+                cx_t = _caixa_texto(t, m)
+                if t.dxftype() == "TEXT":
+                    # largura REAL da ROMANS (nome do cômodo): a estimativa dava menos
+                    wr = _largura_romans(t.dxf.text, t.dxf.height)
+                    b0 = cx_t.bounds
+                    if wr > b0[2] - b0[0]:
+                        cxm = (b0[0] + b0[2]) / 2
+                        cx_t = cx_t.union(LineString([(cxm - wr / 2, b0[1]), (cxm + wr / 2, b0[3])]).envelope)
+                perto.append(cx_t.buffer(0.05 * m))
         for e in ms.query("INSERT"):
             if e.has_xdata(APP_PONTO) and abs(e.dxf.insert.x - px) < 3 * m and abs(e.dxf.insert.y - py) < 3 * m:
                 if abs(e.dxf.insert.x - px) < 1e-6 and abs(e.dxf.insert.y - py) < 1e-6:
@@ -1301,8 +1358,8 @@ def rotulos_tue(ms, m):
                     pass
         ocupado = unary_union(perto) if perto else Point(0, 0).buffer(0)
         opc = []
-        for dist in (0.06, 0.20, 0.40):
-            for lat in (0, 0.25, -0.25, 0.45, -0.45, 0.70, -0.70, 0.95, -0.95):
+        for dist in (0.06, 0.20, 0.40, 0.65, 0.90):
+            for lat in (0, 0.25, -0.25, 0.45, -0.45, 0.70, -0.70, 0.95, -0.95, 1.25, -1.25):
                 cx_ = px + nx * (ponta + dist * m + larg / 2) - ny * lat * m
                 cy_ = py + ny * (ponta + dist * m + larg / 2) + nx * lat * m
                 caixa = LineString([(cx_ - larg / 2, cy_ - h * 0.6), (cx_ + larg / 2, cy_ + h * 0.6)]).envelope

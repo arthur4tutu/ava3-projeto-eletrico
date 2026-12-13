@@ -879,7 +879,10 @@ def fios_ponto(pt, volt):
     if t == "int":
         letra = pt.get("letra")
         if pt.get("secoes", 1) > 1 or (letra and "," in letra):
-            return [(pt["circ_cmd"], ["F"] + ["R"] * len(letra.split(",")), letra)]
+            # interruptor do jardim: o eletroduto do jardim SAI DELE (Arthur, 12/12/2026), então
+            # o ramal até ele leva também o neutro e o terra do circuito do jardim
+            extra = (["N"], ["T"]) if pt.get("comanda") else ([], [])
+            return [(pt["circ_cmd"], ["F"] + extra[0] + ["R"] * len(letra.split(",")) + extra[1], letra)]
         if pt.get("paralelo"):
             return [(pt["circ_cmd"], ["R", "R", "R"] if pt.get("s2") else ["F", "R", "R"], letra)]
         return [(pt["circ_cmd"], ["F", "R"], letra)]
@@ -942,6 +945,12 @@ def main():
         if nome not in hubs:
             nome = min(hubs, key=lambda n: math.dist(hubs[n]["ins"], p["p"]))
         tipo = {"luz": "L", "int": "S"}.get(p["tipo"], "T")
+        # MESMO PONTO DA PAREDE (Arthur, 12/12/2026: tomada baixa com o interruptor em cima):
+        # um eletroduto só até ali, com os circuitos dos dois
+        dono = next((q for q in pontos.get(nome, []) if math.dist(q["p"], p["p"]) < 5), None)
+        if dono is not None:
+            dono.setdefault("colados", []).append(dict(p, tipo_orig=p["tipo"]))
+            continue
         pontos.setdefault(nome, []).append(dict(p, tipo=tipo, tipo_orig=p["tipo"], c=p.get("circ"),
                                                 comodo=nome))
 
@@ -954,8 +963,9 @@ def main():
     def circs_comodo(n):
         s = {luz_circ[n]}
         for pt in pontos.get(n, []):
-            for c, _, _ in fios_ponto(dict(pt, tipo=pt["tipo_orig"]), volt):
-                s.add(c)
+            for q in [pt] + pt.get("colados", []):
+                for c, _, _ in fios_ponto(dict(q, tipo=q["tipo_orig"]), volt):
+                    s.add(c)
         if jardim and n == entrada_jardim:
             s.add(jardim[0]["circ"])
         return s
@@ -986,7 +996,7 @@ def main():
                 ch[n].discard(jardim[0]["circ"])
             ch[ent].add(jardim[0]["circ"])
         bp = dict(bocas_proprias)
-        if jardim:
+        if jardim and not sw_jardim:
             bp[ent] += 1                 # a saída do tracejado do jardim também é uma boca
         nota = chave_arvore(arvore, pos, ch, circs, bp, n_saidas)
         if melhor is None or nota < melhor[1]:
@@ -1104,39 +1114,16 @@ def main():
                 ps = f._portas(hub_j)
                 usados = [c["geo"]["amostra"][k] for c in azuis + amarelos for k in (0, -1)]
                 livres = [pd for pd in ps if min(math.dist(pd[0], u) for u in usados) > 0.5] or ps
-                # dentro de casa CONTÍNUA até a parede da porta do jardim (junto do interruptor
-                # k,l,m), e só depois da parede vira TRACEJADA (enterrada) — como no AVA3
-                geo_c = next((g_ for n_, g_ in comodos if n_ == entrada_jardim), None)
-                if sw_jardim and geo_c is not None:
-                    from shapely.ops import nearest_points
-                    xq = nearest_points(geo_c.exterior, Point(sw_jardim["p"]))[0]
-                    cx_, cy_ = geo_c.centroid.x, geo_c.centroid.y
-                    X = (xq.x, xq.y)
-                    # atravessa a parede 20 cm além do interruptor, do lado OPOSTO à porta
-                    # (nada passa sobre o arco/folha da porta)
-                    d_in = _unit((cx_ - X[0], cy_ - X[1]))
-                    tang = (-d_in[1], d_in[0])
-                    pc = min(f.portas_pts, key=lambda q: math.dist(((q[0][0] + q[0][2]) / 2, (q[0][1] + q[0][3]) / 2), X))[0]
-                    pcc = ((pc[0] + pc[2]) / 2, (pc[1] + pc[3]) / 2)
-                    if (pcc[0] - X[0]) * tang[0] + (pcc[1] - X[1]) * tang[1] > 0:
-                        tang = (-tang[0], -tang[1])
-                    X = (X[0] + tang[0] * 20, X[1] + tang[1] * 20)
-                    e0 = min(livres, key=lambda pd: math.dist(pd[0], X))
-                    def nota_i(g_):
-                        cv = g_["amostra"]
-                        n = sum(8 for _, r in f.moveis if d_poli_ret(cv, r) < 1.5)
-                        n += sum(8 for b in f.blocos if d_poli_ret(cv[2:-2], b["ret"]) < 1.0)
-                        n += sum(8 for sg in f.segs_curva.values()
-                                 if sg and d_poli(cv[2:], [sg[0][0]] + [q for _, q in sg]) < 1.0)
-                        n += sum(8 for _, pts_ in f.portas_pts if d_poli(cv, pts_) < 1.0)
-                        return n
-                    gi = min((f.curva(e0_, (X, d_in), fm) for e0_ in livres for fm in f.FORMAS),
-                             key=lambda g_: (nota_i(g_), math.dist(g_["amostra"][0], X)))
-                    Bi = f.ligar(gi, AMARELO)                     # trecho contínuo, dentro de casa
-                    lets_all = sorted(x for x in letras_abaixo(j) if x)
-                    tracejados.append((Bi, jardim[0]["circ"], lets_all))
-                    e0 = (X, (-d_in[0], -d_in[1]))
-                    sem_grupo_j = True
+                # SAI DO INTERRUPTOR k,l,m (Arthur, 12/12/2026, foto do AVA3): a luminária
+                # manda o circuito do jardim até o interruptor (ramal amarelo) e o eletroduto do
+                # jardim sai das costas dele, atravessa a parede e segue enterrado (tracejado)
+                b_sw = sw_jardim["b"] if sw_jardim else None
+                if b_sw is not None:
+                    pp, dd = f._portas(b_sw)[0]
+                    from conectar_eletrodutos import geom_bloco
+                    circ_, _ = geom_bloco(doc, b_sw["nome"])
+                    r_sw = max(r_ for _, r_ in circ_) * abs(b_sw["e"].dxf.xscale)
+                    e0 = ((pp[0] - dd[0] * 2 * r_sw, pp[1] - dd[1] * 2 * r_sw), (-dd[0], -dd[1]))
                 else:
                     e0 = min(livres, key=lambda pd: math.dist(pd[0], jp[j]["p"]))
                 e3 = borda(jp[j], e0[0])
@@ -1170,8 +1157,6 @@ def main():
             f.segs += list(zip(real, real[1:]))
             f.segs_curva[id(g["B"])] = list(zip(real, real[1:]))
             lets = sorted(x for x in letras_abaixo(j) if x)
-            if i == "hub" and sw_jardim and geo_c is not None:
-                continue                  # o grupo desse trecho já está no contínuo de dentro
             tracejados.append((g["B"], jardim[0]["circ"], lets))
 
     mover_rotulos(f, comodos)
@@ -1192,6 +1177,10 @@ def main():
     for y in amarelos:
         pt = y["pt"]
         cls = [cl(c, tk, lt) for c, tk, lt in fios_ponto(dict(pt, tipo=pt["tipo_orig"]), volt)]
+        for q in pt.get("colados", []):          # o ponto colado vai no MESMO eletroduto
+            for c, tk, lt in fios_ponto(dict(q, tipo=q["tipo_orig"]), volt):
+                if not any(k[0] == str(c) and k[2] == tk for k in cls):
+                    cls.append(cl(c, tk, lt))
         # 2ª luminária / tomada que alimenta outra: + circuitos que seguem dela
         ja = {k[0] for k in cls}
         cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])

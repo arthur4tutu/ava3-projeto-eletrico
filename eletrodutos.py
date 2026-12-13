@@ -947,7 +947,11 @@ def main():
         tipo = {"luz": "L", "int": "S"}.get(p["tipo"], "T")
         # MESMO PONTO DA PAREDE (Arthur, 12/12/2026: tomada baixa com o interruptor em cima):
         # um eletroduto só até ali, com os circuitos dos dois
-        dono = next((q for q in pontos.get(nome, []) if math.dist(q["p"], p["p"]) < 5), None)
+        # interruptores LADO A LADO na mesma porta (ex.: paralelo da luz + k,l,m do jardim,
+        # até 20 cm) também: um eletroduto só até ali
+        dono = next((q for q in pontos.get(nome, []) if math.dist(q["p"], p["p"]) < 5 or
+                     (math.dist(q["p"], p["p"]) < 20 and q["tipo_orig"] in ("int", "int+tug")
+                      and p["tipo"] in ("int", "int+tug"))), None)
         if dono is not None:
             dono.setdefault("colados", []).append(dict(p, tipo_orig=p["tipo"]))
             continue

@@ -264,6 +264,21 @@ def entradas_do_comodo(g, nome, comodos, portas, divisas, m):
     return out
 
 
+def lado_a_lado(ms, px, py, nx, ny, Q, m, passo=0.13):
+    """Dois interruptores na mesma porta (ex.: paralelo da luz + k,l,m do jardim, AVA3): o
+    segundo fica AO LADO do primeiro, 13 cm ao longo da parede, para longe da porta."""
+    tx, ty = -ny, nx
+    if (px - Q[0]) * tx + (py - Q[1]) * ty < 0:
+        tx, ty = -tx, -ty
+    for _ in range(4):
+        if not any(e.dxf.name in ("ADCE_INTS1", "ADCE_INTP1", "ADCE_TM-IT1P")
+                   and math.dist((e.dxf.insert.x, e.dxf.insert.y), (px, py)) < 0.10 * m
+                   for e in ms.query("INSERT")):
+            break
+        px, py = px + tx * passo * m, py + ty * passo * m
+    return px, py
+
+
 def lugar_interruptor(g, vao, Q, tinta, m, direcao=None, assentar=None, raio_max=0.60, livre=False):
     """Onde a mão vai ao entrar: na parede do cômodo, do lado do TRINCO (a folha aberta
     não cobre o interruptor), passando o batente, a 15 cm do vão — na mesma parede da
@@ -749,6 +764,7 @@ def main():
                     if lugar is None:
                         continue
                     (px, py), (nx, ny) = lugar
+                    px, py = lado_a_lado(ms, px, py, nx, ny, Q, m)
                     _r = ms.add_blockref("ADCE_INTS1", (px, py), dxfattribs={
                         "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc,
                         "yscale": ESC_TOMADA_CM * esc, "zscale": ESC_TOMADA_CM * esc,
@@ -840,6 +856,17 @@ def main():
             else:
                 escolha = [(rua or soc or portas_ or ents)[0]]
             bloco = "ADCE_INTS1"
+            # PORTA PARA ÁREA SEM TETO (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
+            # verde): three-way entre a entrada principal e essa porta — quem chega do jardim
+            # acende a luz do cômodo ali. É OUTRO interruptor, separado do k,l,m do jardim
+            # (os dois ficam lado a lado nessa porta, como no AVA3).
+            fora_ = [e for e in ents if e[2] and any(k in ip.sem_acento(e[2]) for k in SEM_TETO)
+                     and e is not escolha[0]]
+            reserva = []
+            if fora_ and not any(k in nome_s for k in QUARTOS):
+                escolha = [escolha[0], fora_[0]]
+                bloco = "ADCE_INTP1"
+                print(f"  {c['nome_final']}: three-way entre a entrada e a porta da área externa")
             if any(k in nome_s for k in QUARTOS) and not any(k in nome_s for k in ("BANH", "WC")):
                 # quarto: three-way porta + cabeceira (CLAUDE.md). A cama é deduzida.
                 ass_c = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_tudo)
@@ -933,6 +960,7 @@ def main():
                     fila.append(reserva.pop(0))
                 continue
             (px, py), (nx, ny) = lugar
+            px, py = lado_a_lado(ms, px, py, nx, ny, Q, m)
             refs_int.append((bloco, px, py, nx, ny))
             _r = ms.add_blockref(bloco, (px, py), dxfattribs={
                 "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,

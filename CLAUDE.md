@@ -672,6 +672,13 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     Nunca 2 eletrodutos saindo do mesmo ponto da luminária para o mesmo lugar.
   - MESMO PONTO DA PAREDE = UM ELETRODUTO (Arthur, 12/12/2026: tomada baixa com interruptor em
     cima): pontos a menos de 5 cm um do outro recebem um eletroduto só, com os circuitos dos dois.
+    Interruptores lado a lado na mesma porta (até 20 cm) também: um eletroduto só até ali.
+- PORTA PARA ÁREA SEM TETO = THREE-WAY (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
+  verde; "você que decide" — decisão do Claude: vale a pena, quem chega do jardim acende ali):
+  cômodo (fora quarto) com porta para jardim/quintal leva three-way entre a entrada principal
+  (S1, recebe a fase) e essa porta (S2). Nessa porta ficam DOIS símbolos separados, lado a lado
+  (13 cm, longe da porta): o paralelo da luz do cômodo (1d) e o k,l,m do jardim — são coisas
+  diferentes. Do k,l,m sai o tracejado do jardim.
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

@@ -19,9 +19,22 @@ if __name__ == "__main__":
     doc = ezdxf.readfile(sys.argv[1])
     ms = doc.modelspace()
     n = 0
+    from ezdxf import bbox
+
+    def miudo(e, lim):
+        try:
+            b = bbox.extents([e], fast=True)
+            return b.has_data and max(b.size.x, b.size.y) <= lim
+        except Exception:
+            return False
     for e in list(ms):
-        if e.dxf.layer in LAYERS or (e.dxf.layer == "TEXTO ELETRICO" and
-                                     e.dxftype() in ("TEXT", "MTEXT", "INSERT", "HATCH", "CIRCLE", "ARC")):
+        # TXT_0: sobras do desenho elétrico do Arthur (bolinha cheia do paralelo, interruptor,
+        # tracinhos) — só peças miúdas; texto de arquitetura nessa layer fica
+        sobra = e.dxf.layer == "TXT_0" and (
+            (e.dxftype() in ("HATCH", "INSERT", "CIRCLE") and miudo(e, 40)) or
+            (e.dxftype() == "LINE" and miudo(e, 5)))
+        if sobra or e.dxf.layer in LAYERS or (e.dxf.layer == "TEXTO ELETRICO" and
+                                              e.dxftype() in ("TEXT", "MTEXT", "INSERT", "HATCH", "CIRCLE", "ARC")):
             ms.delete_entity(e)
             n += 1
     doc.saveas(sys.argv[2])

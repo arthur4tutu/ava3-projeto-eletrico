@@ -676,9 +676,12 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
 - PORTA PARA ÁREA SEM TETO = THREE-WAY (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
   verde; "você que decide" — decisão do Claude: vale a pena, quem chega do jardim acende ali):
   cômodo (fora quarto) com porta para jardim/quintal leva three-way entre a entrada principal
-  (S1, recebe a fase) e essa porta (S2). Nessa porta ficam DOIS símbolos separados, lado a lado
-  (13 cm, longe da porta): o paralelo da luz do cômodo (1d) e o k,l,m do jardim — são coisas
-  diferentes. Do k,l,m sai o tracejado do jardim.
+  (S1, recebe a fase) e essa porta (S2). Nessa porta ficam DOIS símbolos separados: o paralelo
+  da luz do cômodo (1d) e o k,l,m do jardim — são coisas diferentes. UM NA FRENTE DO OUTRO, como
+  a tomada com interruptor (Arthur, 12/12/2026): o k,l,m encostado na parede (das costas dele
+  sai o tracejado do jardim) e o paralelo logo à frente, encostado nele.
+- tirar_eletrica.py também apaga as sobras elétricas do Arthur na layer TXT_0 (bolinha cheia do
+  paralelo, interruptor, tracinhos) — estavam aparecendo como "bola dupla" na cópia de teste.
   - Ramal amarelo da luminária do cômodo a cada tomada/interruptor/TUE/2ª luz; jardim amarelo
     tracejado (enterrado) da luminária de dentro de casa mais perto e de ponto em ponto.
   - Risquinhos com F/N/T/R pelo tipo do ponto (three-way: S1 F+2 viajantes, S2 3 retornos).

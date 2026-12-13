@@ -264,18 +264,21 @@ def entradas_do_comodo(g, nome, comodos, portas, divisas, m):
     return out
 
 
-def lado_a_lado(ms, px, py, nx, ny, Q, m, passo=0.13):
-    """Dois interruptores na mesma porta (ex.: paralelo da luz + k,l,m do jardim, AVA3): o
-    segundo fica AO LADO do primeiro, 13 cm ao longo da parede, para longe da porta."""
-    tx, ty = -ny, nx
-    if (px - Q[0]) * tx + (py - Q[1]) * ty < 0:
-        tx, ty = -tx, -ty
-    for _ in range(4):
-        if not any(e.dxf.name in ("ADCE_INTS1", "ADCE_INTP1", "ADCE_TM-IT1P")
-                   and math.dist((e.dxf.insert.x, e.dxf.insert.y), (px, py)) < 0.10 * m
-                   for e in ms.query("INSERT")):
-            break
-        px, py = px + tx * passo * m, py + ty * passo * m
+def lado_a_lado(ms, px, py, nx, ny, Q, m, na_parede=False):
+    """Dois interruptores na mesma porta (ex.: paralelo da luz + k,l,m do jardim, AVA3): UM NA
+    FRENTE DO OUTRO, como a tomada com interruptor (Arthur, 12/12/2026) — o da parede encosta
+    nela e o outro fica logo à frente, encostado nele. na_parede=True: o novo fica na parede e
+    o que já estava ali vai para a frente (o k,l,m do jardim, de onde sai o tracejado)."""
+    for e in ms.query("INSERT"):
+        if e.dxf.name in ("ADCE_INTS1", "ADCE_INTP1") and \
+                math.dist((e.dxf.insert.x, e.dxf.insert.y), (px, py)) < 0.10 * m:
+            from conectar_eletrodutos import geom_bloco
+            circ_, _ = geom_bloco(ms.doc, e.dxf.name)
+            d = 2 * max(r_ for _, r_ in circ_) * abs(e.dxf.xscale)      # diâmetro do círculo
+            if na_parede:
+                e.dxf.insert = (e.dxf.insert.x + nx * d, e.dxf.insert.y + ny * d)
+                return px, py
+            return px + nx * d, py + ny * d
     return px, py
 
 
@@ -764,7 +767,7 @@ def main():
                     if lugar is None:
                         continue
                     (px, py), (nx, ny) = lugar
-                    px, py = lado_a_lado(ms, px, py, nx, ny, Q, m)
+                    px, py = lado_a_lado(ms, px, py, nx, ny, Q, m, na_parede=True)
                     _r = ms.add_blockref("ADCE_INTS1", (px, py), dxfattribs={
                         "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc,
                         "yscale": ESC_TOMADA_CM * esc, "zscale": ESC_TOMADA_CM * esc,

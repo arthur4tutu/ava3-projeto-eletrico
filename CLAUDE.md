@@ -757,6 +757,19 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     até montar a prancha.
   - Falta: comprimento medidor-QD (queda de tensão do alimentador) e lugar do medidor na planta.
   - tirar_eletrica.py apaga também os diagramas e a legenda antigos.
+- Etapa 8 (prancha.py, 22/12/2026; etapa 7 liberada pelo Arthur no mesmo dia): lê o _entrada.dxf e grava
+  _prancha.dxf (só a folha), _prancha.pdf (A1 real, 841 x 594 mm) e .png. Mesma --janela das outras etapas;
+  `--carimbo casas/ava3_carimbo.json` (o que faltar sai "?????") e `--escala 1:30` só quando o Arthur informar.
+  - Folha no lugar da 01/04 dele, plotagem 1/3 (1 mm = 3 cm, ou seja, a planta sai em 1:30). A folha dele
+    tinha 859 mm de largura; aqui é A1 exato (margem 25 mm à esquerda, 10 mm nas outras).
+  - Legenda só com os símbolos usados; símbolo sem frase PARA o programa. Altura do QD 1.50m.
+  - Interruptor k,l,m = círculo dividido em 3 (ADCE_INTS3, tirado do ADCE_TM-IT3 dele).
+  - Tabela "ELETRODUTOS DO TRONCO" com o diâmetro de cada trecho (a planta não cota diâmetro).
+  - Nome de cômodo cortado por raminho anda para o lugar livre mais perto. Textos conferidos com a
+    largura real da romans.shx: 0 sobre outro, 0 fora da margem; o que não cabe é estreitado.
+  - PDF: tronco azul, ramais em ocre (amarelo some no papel), resto preto, letra romans_pt.lff.
+  - Layout "PRANCHA A1" no DXF, com a janela pronta para plotar.
+  - Quadro de cargas ganhou a coluna TERRA (igual ao AVA3 dele).
 - POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
   que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
   - Achar o centro de cargas: média das posições de todos os pontos ponderada pela

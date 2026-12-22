@@ -143,6 +143,7 @@ class Folha:
         self.ms, (self.x0, self.y0), self.e = doc.modelspace(), origem, esc
         self.estilo = "ROMANS" if "ROMANS" in doc.styles else "Standard"
         self.usados = {"unifilar": [], "espinha": []}
+        self.folha = "?/?"                     # nº da prancha nos títulos (o prancha.py preenche)
 
     def p(self, x, y):
         return (self.x0 + x * self.e, self.y0 + y * self.e)
@@ -165,14 +166,19 @@ class Folha:
     def arco(self, x, y, r, a, b, lay=LAY):
         self.ms.add_arc(self.p(x, y), r * self.e, a, b, dxfattribs={"layer": lay})
 
-    def txt(self, s, x, y, h, al=AL.LEFT, lay=LAY, estilo=None):
-        self.ms.add_text(s, height=h * self.e, dxfattribs={"layer": lay, "style": estilo or self.estilo}) \
+    def txt(self, s, x, y, h, al=AL.LEFT, lay=LAY, estilo=None, cabe=None):
+        w = 1.0
+        if cabe:                               # largura REAL da romans.shx: estreita para caber
+            from casa_layout import largura_romans
+            w = min(1.0, cabe / largura_romans(s, h, self.estilo, self.ms.doc))
+        self.ms.add_text(s, height=h * self.e, dxfattribs={
+            "layer": lay, "style": estilo or self.estilo, "width": w}) \
             .set_placement(self.p(x, y), align=al)
 
     def titulo(self, n, s, x, y):
         self.circ(x, y, 8.4)
         self.txt(str(n), x, y + 4.0, 3.5, AL.MIDDLE_CENTER)
-        self.txt("?/?", x, y - 4.2, 2.9, AL.MIDDLE_CENTER)
+        self.txt(self.folha, x, y - 4.2, 2.9, AL.MIDDLE_CENTER)
         self.linha(x - 8.4, y, x + 84, y)
         self.linha(x + 8.3, y + 1.1, x + 84, y + 1.1)
         self.txt(s, x + 10, y + 2.6, 4.2, AL.LEFT)
@@ -188,7 +194,7 @@ def disj_geral(f, x, y, Id):
     f.txt(f"{Id}A", x + 12, y + 2.2, 4.2)
 
 
-def unifilar(f, circs, ent, x, y):
+def unifilar(f, circs, ent, x, y, n_des=2):
     passo, n = 23.7, len(circs)
     larg, alt = 352, 58.5 + n * passo + 30
     ym = y - 131.0
@@ -225,20 +231,21 @@ def unifilar(f, circs, ent, x, y):
             f.linha(cx + dx, yy + 5.6, cx + dx, yy + 13.7)
         f.txt(c["fase"], cx, yy + 14.6, 4.2, AL.CENTER)
         f.txt(f"{c['Id']}A", cx + 14, yy + 3.2, 4.1)
-        f.txt(f"#{c['fio']:g}mm2".replace(".", ","), cx + 39, yy + 3.4, 4.2)
+        f.txt(f"#{c['fio']:g}mm2".replace(".", ","), cx + 39, yy + 3.4, 4.2, cabe=31)
         f.linha(cx + 11.5, yy, cx + 70, yy)
-        f.txt(f"{c['n']:02d}-{nome_circuito(c)} {c['W']}W", cx + 75, yy - 1.5, 4.2)
+        f.txt(f"{c['n']:02d}-{nome_circuito(c)} {c['W']}W", cx + 75, yy - 1.5, 4.2,
+              cabe=x + larg - 5 - cx - 75)
         f.usados["unifilar"].append((c["n"], c["fase"]))
     f.txt(f"CARGA INSTALADA TOTAL: {ent['total']}W", x + larg / 2, y - alt + 14, 4.2, AL.CENTER)
-    f.titulo(2, "DIAGRAMA UNIFILAR", x + 96, y - alt - 28)
+    f.titulo(n_des, "DIAGRAMA UNIFILAR", x + 96, y - alt - 28)
 
     # padrão de entrada EDP, à esquerda do quadro
     t = str(ent["terra"]) if ent["terra"] else "?????"
     bx, by = x - 205, ym
-    f.txt("REDE EDP", bx - 75, by + 3.5, 4.2)
+    f.txt("REDE EDP", bx - 75, by + 3.5, 4.2, cabe=35)
     f.txt("127/220V", bx - 75, by - 7.5, 4.2)
     f.linha(bx - 75, by, bx + 14, by)
-    f.txt(f"#{ent['fio']}mm2", bx - 34, by + 3.5, 4.2)
+    f.txt(f"#{ent['fio']}mm2", bx - 36, by + 3.5, 4.2, cabe=33)
     f.ret(bx, by + 34, bx + 92, by - 26, linetype="CENTER")
     f.txt("PADRÃO DE ENTRADA EDP", bx, by + 46, 4.2)
     f.txt(f"CATEGORIA {ent['cat']} - TRIFÁSICO", bx, by + 38, 4.2)
@@ -249,8 +256,8 @@ def unifilar(f, circs, ent, x, y):
     disj_geral(f, bx + 57.4, by, ent["Id"])
     f.linha(bx + 66.8, by, x, by)
     tubo, cabos = f"%%c{ent['tubo']}", f"4x#{ent['fio']}t({t})mm2"
-    f.txt(cabos, bx + 100, by + 3.5, 4.2)
-    f.txt(tubo, x - 4, by + 3.5, 4.2, AL.RIGHT)
+    f.txt(cabos, bx + 97, by + 3.5, 4.2, cabe=60)
+    f.txt(tubo, x - 4, by + 3.5, 4.2, AL.RIGHT, cabe=36)
     f.txt("(3F+N+Tp)", bx + 100, by - 7.5, 4.2)
     f.linha(bx + 23, by - 9, bx + 23, by - 40)                       # aterramento
     for k, w in enumerate((7, 4.6, 2.2)):
@@ -259,7 +266,7 @@ def unifilar(f, circs, ent, x, y):
     return alt + 40
 
 
-def trifilar(f, circs, ent, x, y):
+def trifilar(f, circs, ent, x, y, n_des=3):
     R, pos = espinha(circs)
     passo = 11.47
     y1 = y - 125.6                                  # 1ª costela
@@ -274,8 +281,8 @@ def trifilar(f, circs, ent, x, y):
         f.txt(lab, cx, y + 32, 5.3, AL.CENTER)
     f.ret(x + 77, y + 12.3, x + 151, y + 10)        # cabo de entrada
     f.linha(x + 151, y + 10, x + larg, y + 10)
-    f.txt(f"4x#{ent['fio']}t({t})mm2", x + 156, y + 11.5, 2.5)
-    f.txt(f"%%c{ent['tubo']}", x + larg, y + 11.5, 2.5, AL.RIGHT)
+    f.txt(f"4x#{ent['fio']}t({t})mm2", x + 154, y + 11.5, 2.5, cabe=36)
+    f.txt(f"%%c{ent['tubo']}", x + larg, y + 11.5, 2.5, AL.RIGHT, cabe=20)
     f.txt("(3F+N+Tp)", x + 162, y + 5, 2.5)
     # terra -> barra Tp
     f.linha(cT, y + 29, cT, y - 27)
@@ -352,7 +359,7 @@ def trifilar(f, circs, ent, x, y):
     f.linha(x + 85, y1 - R * passo + 3, x + 85, y1 - (R + 8) * passo - 3)
     f.linha(x + 85, y1 - (R + 8) * passo - 3, x + 88, y1 - (R + 8) * passo - 3)
     f.txt("RESERVAS", x + 82, y1 - (R + 4) * passo, 2.5, AL.MIDDLE_RIGHT)
-    f.titulo(3, "DIAGRAMA TRIFILAR", x + 98, y - alt - 28)
+    f.titulo(n_des, "DIAGRAMA TRIFILAR", x + 98, y - alt - 28)
     return R, livres
 
 

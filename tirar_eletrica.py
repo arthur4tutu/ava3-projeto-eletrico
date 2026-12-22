@@ -29,12 +29,17 @@ if __name__ == "__main__":
             return b.has_data and max(b.size.x, b.size.y) <= lim
         except Exception:
             return False
+    dr = [e.dxf.insert for e in ms.query('MTEXT[layer=="02"]') if e.plain_text().strip() == "DR"]
     for e in list(ms):
         # TXT_0: sobras do desenho elétrico do Arthur (bolinha cheia do paralelo, interruptor,
         # tracinhos) — só peças miúdas; texto de arquitetura nessa layer fica
         sobra = e.dxf.layer == "TXT_0" and (
             (e.dxftype() in ("HATCH", "INSERT", "CIRCLE") and miudo(e, 40)) or
             (e.dxftype() == "LINE" and miudo(e, 5)))
+        # caixinha do DR do unifilar dele, desenhada na layer 0 (só peças de até 15 cm ao lado do "DR")
+        if e.dxf.layer == "0" and e.dxftype() in ("LINE", "LWPOLYLINE") and miudo(e, 15):
+            c = bbox.extents([e], fast=True).center
+            sobra = any(abs(c.x - q.x) < 15 and abs(c.y - q.y) < 15 for q in dr)
         if sobra or e.dxf.layer in LAYERS or (e.dxf.layer == "TEXTO ELETRICO" and
                                               e.dxftype() in ("TEXT", "MTEXT", "INSERT", "HATCH", "CIRCLE", "ARC")):
             ms.delete_entity(e)

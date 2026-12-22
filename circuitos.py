@@ -332,15 +332,16 @@ def lugar_livre(doc, m, x0, y0, larg, alt):
     return (x0, y0)
 
 
-def quadro(doc, circuitos, carga, m, origem):
-    """Quadro de cargas no padrão do AVA3 (layer ELTEX00), sem escala."""
+def quadro(doc, circuitos, carga, m, origem, fator=1.0):
+    """Quadro de cargas no padrão do AVA3 (layer ELTEX00), sem escala. Devolve (largura, altura)."""
+    from casa_layout import largura_romans
     ms = doc.modelspace()
     if LAYER_QUADRO not in doc.layers:
         doc.layers.add(LAYER_QUADRO, color=2)
-    esc = m / 100.0
+    esc = m / 100.0 * fator
     h = 9.0 * esc
     cols = [("CIRC.", 32), ("DESCRIÇÃO / LOCAL", 330), ("TENSÃO", 52), ("POT. (W)", 58),
-            ("I_P (A)", 52), ("FIO (mm²)", 60), ("FCA", 40), ("I_C (A)", 52),
+            ("I_P (A)", 52), ("FIO (mm²)", 60), ("TERRA", 48), ("FCA", 40), ("I_C (A)", 52),
             ("DISJ.", 55), ("A (W)", 50), ("B (W)", 50), ("C (W)", 50)]
     lin_h = 18 * esc
     x0, y0 = origem
@@ -349,11 +350,10 @@ def quadro(doc, circuitos, carga, m, origem):
     for c in circuitos:
         locais = ", ".join(n.split(" - ")[-1].strip().title() for n in c["comodos"])
         desc = f"{c['tipo']} - {locais}"
-        if len(desc) > 58:
-            desc = desc[:56] + "..."
         fa = {k: str(c["por_fase"].get(k, "")) for k in "ABC"}
         linhas.append([str(c["n"]), desc, f"{c['V']} V", str(c["W"]),
                        f"{c['Ip']:.2f}".replace(".", ","), f"{c['fio']:g}".replace(".", ","),
+                       f"{c['fio']:g}".replace(".", ","),       # terra = fase (Tab. 58, até 16 mm²)
                        f"{c['fca']:.2f}".replace(".", ","), f"{c['Ic']:.2f}".replace(".", ","),
                        f"{c['Id']} A {c['curva']}", fa["A"], fa["B"], fa["C"]])
     total = sum(c["W"] for c in circuitos)
@@ -362,11 +362,11 @@ def quadro(doc, circuitos, carga, m, origem):
         from entrada import entrada
         ge = entrada(total)
         g = [f"TOTAL / DISJUNTOR GERAL (EDP {ge['cat']})", "220 V 3F", f"{ge['Ip']:.2f}".replace(".", ","),
-             str(ge["fio"]), "1,00", f"{ge['Ic']:.2f}".replace(".", ",") if ge["Ic"] else "?????",
+             str(ge["fio"]), str(ge["terra"] or "?????"), "1,00", f"{ge['Ic']:.2f}".replace(".", ",") if ge["Ic"] else "?????",
              f"{ge['Id']} A"]
     except SystemExit as ex:
         print(f"  ! disjuntor geral fora do quadro: {ex}")
-        g = ["TOTAL", "", "", "", "", "", ""]
+        g = ["TOTAL", "", "", "", "", "", "", ""]
     linhas.append(["", g[0], g[1], str(total), *g[2:],
                    str(carga["A"]), str(carga["B"]), str(carga["C"])])
     ms.add_text("QUADRO DE CARGAS", height=14 * esc, dxfattribs={"layer": LAYER_QUADRO}) \
@@ -384,11 +384,15 @@ def quadro(doc, circuitos, carga, m, origem):
         for (titulo, w), val in zip(cols, lin):
             al = AL.MIDDLE_LEFT if titulo.startswith("DESCR") else AL.MIDDLE_CENTER
             px = x + 4 * esc if al == AL.MIDDLE_LEFT else x + w * esc / 2
-            ms.add_text(val, height=h, dxfattribs={"layer": LAYER_QUADRO}).set_placement(
+            # largura REAL da romans.shx: texto que passaria da célula é estreitado, nunca cortado
+            real = largura_romans(val, h, "Standard", doc) if val else 0
+            ms.add_text(val, height=h, dxfattribs={
+                "layer": LAYER_QUADRO, "width": min(1.0, (w - 6) * esc / real) if real else 1.0}).set_placement(
                 (px, y0 - (i + 0.5) * lin_h), align=al)
             x += w * esc
     ms.add_text("SEM ESCALA", height=8 * esc, dxfattribs={"layer": LAYER_QUADRO}).set_placement(
         (x0, y0 - n * lin_h - 14 * esc), align=AL.TOP_LEFT)
+    return larg, n * lin_h
 
 
 def memorial(circuitos, carga, destino):
@@ -436,7 +440,7 @@ def main():
     xs = [p["x"] for p in pts]
     ys = [p["y"] for p in pts]
     quadro(doc, circuitos, carga, m, lugar_livre(doc, m, max(xs) + 2.0 * m, max(ys),
-                                                  larg=8.5 * m, alt=(len(circuitos) + 4) * 0.2 * m))
+                                                  larg=9.4 * m, alt=(len(circuitos) + 4) * 0.2 * m))
 
     print(f"{'Nº':>3} {'Tipo':<19} {'Local':<38} {'W':>5} {'I_P':>6} {'fio':>4} {'FCA':>5} "
           f"{'I_C':>6} {'disj':>7} fase")

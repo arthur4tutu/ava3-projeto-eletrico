@@ -99,6 +99,10 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 ## Etapa 7 — entrada EDP, unifilar e trifilar com espinha de peixe (`entrada.py`, 22/12/2026)
 - `python3 entrada.py saida/<nome>_eletrodutos.dxf` -> _entrada.dxf/.txt, _unifilar.png, _trifilar.png
 - AVA3: T2, 72,20 < 80 < 83,66 A, 4x#25t(16) ø1 1/4"; 17 circuitos em 12 costelas + 9 reservas.
-- Aguardando o Arthur aprovar. Falta: comprimento medidor-QD e lugar do medidor na planta.
-- Próxima: legenda, carimbo, prancha A1 e PDF. Depois, o condomínio.
+- Liberada pelo Arthur. Falta: comprimento medidor-QD e lugar do medidor na planta.
+
+## Etapa 8 — prancha A1 e PDF (`prancha.py`, 22/12/2026)
+- `python3 prancha.py saida/<nome>_entrada.dxf --janela ... --carimbo casas/ava3_carimbo.json [--escala 1:30]`
+- Aguardando o Arthur aprovar. Falta: escala da planta e dados do carimbo (autor, proprietário, ART...).
+- Próxima: condomínio (etapa separada).
 - Aberto: `projeto_eletrico.py` (casa de teste antiga) para num rótulo "AR 12000 BTU".

@@ -714,6 +714,67 @@ def ponto_e_direcao(g, s, m):
     return (q.x, q.y), (nx, ny)
 
 
+def zonas_de_rota(ms, comodos, viz):
+    """Casa com HALL DE ENTRADA: diz a que rota do quadro cada cômodo pertence, pelas PORTAS (as
+    pessoas e os eletrodutos andam pelo mesmo caminho): hall = social; corredor ligado ao hall =
+    social (a rota passa por ele); garagem e cômodo sem grupo (closet) = o do cômodo da porta.
+    Fica gravado em cada ponto; circuitos e eletrodutos usam a mesma divisão."""
+    import json
+    nomes = [c["nome_final"] for c in comodos if c.get("geo_final") is not None]
+    if not any("HALL" in ip.sem_acento(n) and "ENTRADA" in ip.sem_acento(n) for n in nomes):
+        return
+    z = {n: ip.ZONA(n) for n in nomes}
+    portas_de = {n: [e[2] for e in viz.get(n, []) if e[3] == "porta" and e[2]] for n in nomes}
+    for n in nomes:
+        s = ip.sem_acento(n)
+        if "HALL" in s and "ENTRADA" in s:
+            z[n] = "social"
+    for n in nomes:
+        if any(k in ip.sem_acento(n) for k in ("CORREDOR", "CIRC")) and \
+                any("ENTRADA" in ip.sem_acento(v) for v in portas_de[n]):
+            z[n] = "social"
+    for n in nomes:
+        if (z[n] is None or "GARAG" in ip.sem_acento(n)) and portas_de[n]:
+            z[n] = z.get(portas_de[n][0]) or z[n]
+    for e in ms.query("INSERT"):
+        if e.has_xdata(APP_PONTO):
+            info = json.loads(e.get_xdata(APP_PONTO)[0][1])
+            if z.get(info.get("comodo")):
+                marca(e, **dict(info, zona=z[info["comodo"]]))
+
+
+def em_cm(caminho):
+    """Planta em mm ou em metros: trabalha numa cópia convertida para cm (padrão do AVA3 e
+    "Cotas centímetros" do carimbo). O arquivo do arquiteto não é alterado."""
+    import tempfile
+    from ezdxf.math import Matrix44
+    doc = ezdxf.readfile(caminho)
+    k = {4: 0.1, 6: 100.0}.get(doc.header.get("$INSUNITS", 0))
+    if k is None:
+        return caminho
+    mat = Matrix44.scale(k, k, k)
+    for e in list(doc.modelspace()):
+        velho = e.get_measurement() if e.dxftype() == "DIMENSION" else None
+        e.transform(mat)
+        if isinstance(velho, (int, float)):
+            # o número da cota também passa para cm (3100 mm -> 310)
+            novo = f"{velho * k:.1f}".rstrip("0").rstrip(".")
+            antigo = f"{velho:.0f}"
+            if e.dxf.get("text", "") == antigo:
+                e.dxf.text = novo
+            for v in (doc.blocks.get(e.dxf.geometry) if e.dxf.hasattr("geometry") else None) or []:
+                if v.dxftype() == "MTEXT":
+                    v.text = v.text.replace(antigo, novo)
+                elif v.dxftype() == "TEXT":
+                    v.dxf.text = v.dxf.text.replace(antigo, novo)
+    doc.header["$INSUNITS"] = 5
+    doc.header["$LTSCALE"] = doc.header.get("$LTSCALE", 1.0) * k
+    destino = os.path.join(tempfile.mkdtemp(), os.path.basename(caminho))
+    doc.saveas(destino)
+    print(f"Planta convertida para cm (x {k:g}) numa cópia; o original não muda.")
+    return destino
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dxf")
@@ -728,6 +789,7 @@ def main():
     a = ap.parse_args()
     duas = {ip.sem_acento(n) for n in a.duas_luzes}
 
+    a.dxf = em_cm(a.dxf)
     resultado, extra = ip.montar(a.dxf, a.janela, a.layer_paredes)
     doc, paredes, janelas, portas, livres, comodos, m, xmin, ymin = extra[:9]
     tinta = extra[10]
@@ -1521,6 +1583,17 @@ def main():
 
     rotulos_tue(ms, m)
     nomes_livres(ms, comodos, portas, rets_mov, m)
+    if any(c.get("dividido") for c in comodos):
+        # espaço aberto: grava as divisas na cópia para as próximas etapas não recalcularem
+        if ip.LAYER_DIVISAS not in doc.layers:
+            doc.layers.add(ip.LAYER_DIVISAS, color=30).dxf.plot = 0
+        for d_ in ip.USADOS:
+            if d_.geom_type == "LineString" and d_.length > 0:
+                (ax, ay), (bx, by) = d_.coords[0], d_.coords[-1]
+                ux, uy = (bx - ax) / d_.length * 0.02 * m, (by - ay) / d_.length * 0.02 * m
+                ms.add_line((ax - ux, ay - uy), (bx + ux, by + uy), dxfattribs={"layer": ip.LAYER_DIVISAS})
+
+    zonas_de_rota(ms, comodos, viz_)
 
     # conferência: cada canto do X tem de cair na face exata da parede (ou na ponta dela)
     print("\nConferência das diagonais (cada lado do X na face da parede do DXF):")
@@ -1724,8 +1797,20 @@ def nomes_livres(ms, comodos, portas, rets, m):
         if not grupo and ip.traduzir(nome.dxf.text) == nome.dxf.text:
             continue
         nome.dxf.text = c["nome_final"]
+        # padrão do AVA3: layer TEXTO, ROMANS, cor 20, altura 18
+        doc_ = ms.doc
+        if "TEXTO" not in doc_.layers:
+            doc_.layers.add("TEXTO", color=20)
+        if "ROMANS" not in doc_.styles:
+            doc_.styles.add("ROMANS", font="romans.shx")
+        nome.dxf.layer, nome.dxf.style, nome.dxf.color = "TEXTO", "ROMANS", 20
+        nome.dxf.height, nome.dxf.width = 0.18 * m, 1.0
+        # sem poluição visual: na cópia elétrica fica só o nome, como no AVA3 (as medidas
+        # continuam no arquivo do arquiteto)
         for t in grupo:
-            t.dxf.text = t.dxf.text.replace(".", ",")
+            textos.remove(t)
+            ms.delete_entity(t)
+        grupo = []
         util = g.buffer(-0.05 * m)
         moveis = [r for r, _ in rets if r.intersects(g)]
         melhor = None
@@ -2206,8 +2291,9 @@ def _png_cad(dxf, destino, caixa, m):
     from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
     d = ezdxf.readfile(dxf)
     msp = d.modelspace()
-    for e in list(msp.query(f'*[layer=="{LAYER_DIAGONAIS}"]')):
-        msp.delete_entity(e)
+    for lay_ in (LAYER_DIAGONAIS, ip.LAYER_DIVISAS):
+        for e in list(msp.query(f'*[layer=="{lay_}"]')):
+            msp.delete_entity(e)
     fig, ax = plt.subplots(figsize=(14, 14))
     cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK)
     Frontend(RenderContext(d), MatplotlibBackend(ax), config=cfg).draw_layout(msp, finalize=False)

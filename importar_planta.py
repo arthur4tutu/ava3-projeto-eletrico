@@ -43,6 +43,8 @@ CHAVES_NAO_PAREDE = ("MOVE", "MOBIL", "FURN", "SOFA", "ELETRODOM", "SANIT", "LOU
                      "MOLDURA", "QUADRO")
 # contorno fechado de varanda/calçada/deck: dá a forma certa da área aberta que tem nome
 CHAVES_PISO_EXTERNO = ("PAVE", "PORCH", "DECK", "PATIO", "VARANDA", "CALCADA")
+LAYER_DIVISAS = "CONFERENCIA DIVISAS"   # divisas já decididas, gravadas na cópia (não imprime)
+DIVISAS = []
 PISOS = []   # contornos lidos (preenchido pelo ler)
 CHAVES_TEXTO = ("TEXTO", "TEXT", "NOME", "AMBIENTE", "A-ANNO", "ROOM")
 
@@ -85,6 +87,18 @@ ESPESSURA_MAX_PAREDE = 0.40     # m
 def sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s)
                    if unicodedata.category(c) != "Mn").upper()
+
+
+def ZONA(nome):
+    n = sem_acento(nome).upper()
+    if any(k in n for k in ("QUARTO", "SUITE", "DORM")):
+        return "intimo"
+    if any(k in n for k in ("BANH", "WC", "LAVABO", "CIRC", "CORRED", "HALL", "COZ", "SERV",
+                            "LAVAND", "COPA")):
+        return "molhado"
+    if any(k in n for k in ("SALA", "JANTAR", "ESTAR", "GARAG", "VARAND", "TV")):
+        return "social"
+    return None
 
 
 def traduzir(nome):
@@ -168,9 +182,14 @@ def ler(caminho, janela=None, layer_paredes=None):
 
     paredes, janelas, portas, textos, batentes, vasos, outras = [], [], [], [], [], [], []
     PISOS.clear()
+    DIVISAS.clear()
     for e in ms:
         lay = e.dxf.layer
         t = e.dxftype()
+        if lay == LAYER_DIVISAS:
+            if t == "LINE":
+                DIVISAS.append(LineString([(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]))
+            continue
         if layer_paredes:
             eh_parede = lay in layer_paredes
         else:
@@ -297,6 +316,8 @@ def montar(caminho, janela=None, layer_paredes=None):
 
     # 3) passagens sem porta (até 1,20 m) entre duas pontas de parede viram divisa
     passagens = _passagens(linhas, tinta_paredes, m)
+    if DIVISAS:
+        passagens = [unary_union(DIVISAS)]      # as etapas seguintes usam a mesma divisão
 
     tinta = unary_union([tinta_paredes]
                         + [f.buffer(tol, cap_style=2) for f in fechos]
@@ -540,7 +561,10 @@ def _cortar_passagens(p, nomes, passagens, m):
             if len(partes) >= 2 and all(g for _, g in grupos) \
                     and sum(len(g) for _, g in grupos) == len(nms):
                 novas += [(q.buffer(0.005 * m, join_style=2), g) for q, g in grupos]
-                USADOS.append(corte.intersection(peca))
+                if corte.geom_type == "MultiLineString":
+                    USADOS.extend(DIVISAS)
+                else:
+                    USADOS.append(corte.intersection(peca))
             else:
                 novas.append((peca, nms))
         pecas = novas

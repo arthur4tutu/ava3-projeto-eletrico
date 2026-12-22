@@ -82,6 +82,38 @@ def fca_de(n):
 class FiacaoPlanta(Fiacao):
     """O motor do fiacao.py com a geometria lida da planta do arquiteto."""
 
+    polir = False            # ligado nas casas com rotas pelas portas (hall de entrada)
+
+    def grupo(self, B, clusters, *a, **k):
+        """Grupo de risquinhos: primeiro um lugar fora das paredes; só se não houver, em cima."""
+        if self.polir and len(clusters) >= self.fora_da_parede:
+            n = len(self.obst)
+            self.obst.extend(self.paredes)
+            import contextlib
+            import io
+            with contextlib.redirect_stdout(io.StringIO()):
+                ok = super().grupo(B, clusters, *a, **k)
+            novos = self.obst[n + len(self.paredes):]
+            del self.obst[n:]
+            self.obst.extend(novos)
+            if ok:
+                return ok
+        return super().grupo(B, clusters, *a, **k)
+
+    fora_da_parede = 1      # grupos com pelo menos tantos circuitos evitam ficar sobre parede
+
+    def encaixar_grupos(self, grupos, tentativas=14, so_ensaio=False):
+        if self.polir and grupos:
+            # se fugir das paredes deixar algum grupo sem lugar, só os maiores fogem
+            faltam = {}
+            for n in (1, 2, 3, 99):
+                self.fora_da_parede = n
+                faltam[n] = super().encaixar_grupos(grupos, tentativas, True)
+                if not faltam[n]:
+                    break
+            self.fora_da_parede = min(faltam, key=lambda n: (faltam[n], n))
+        return super().encaixar_grupos(grupos, tentativas, so_ensaio)
+
     def __init__(self, doc, linhas, comodos, paredes):
         super().__init__(doc, linhas)
         self.comodos = comodos                       # [(nome, polígono shapely)]
@@ -142,11 +174,12 @@ class FiacaoPlanta(Fiacao):
             return self._cache[k]
         (P0, d0), (P3, d3) = e0, e3
         L = math.dist(P0, P3)
-        a, b, sb = forma
+        a, b, sb = forma[:3]
+        sb2 = forma[3] if len(forma) > 3 else sb
         ux, uy = (P3[0] - P0[0]) / (L or 1), (P3[1] - P0[1]) / (L or 1)
         nx, ny = -uy, ux
         P1 = (P0[0] + d0[0] * a * L + nx * sb * L, P0[1] + d0[1] * a * L + ny * sb * L)
-        P2 = (P3[0] + d3[0] * b * L + nx * sb * L, P3[1] + d3[1] * b * L + ny * sb * L)
+        P2 = (P3[0] + d3[0] * b * L + nx * sb2 * L, P3[1] + d3[1] * b * L + ny * sb2 * L)
 
         def B(t):
             u = 1 - t
@@ -259,8 +292,20 @@ class FiacaoPlanta(Fiacao):
                 pai_t["b"].pop("portas", None)
                 caixas.setdefault(id(pai_t["b"]), (pai_t["b"], []))[1].append(filho)
                 pai_t.setdefault("filhos", []).append(filho)
+            # 2 luminárias: cada tomada/TUE sai da luminária mais perto dela
+            for sec in secs:
+                for pt in [q for q in lst if q["tipo"] == "T" and not q.get("filhos")]:
+                    if math.dist(pt["p"], sec["p"]) + 20 < math.dist(pt["p"], hp) and \
+                            len(caixas.get(id(sec["b"]), (0, []))[1]) < 7:
+                        lst.remove(pt)
+                        caixas.setdefault(id(sec["b"]), (sec["b"], []))[1].append(pt)
+                        sec.setdefault("filhos", []).append(pt)
+            linhas_tr = [(b_de[p]["ins"], b_de[f]["ins"]) for p, f, _, _ in arvore if nome in (p, f)]
+
+            def cruza_tronco(sec, pt):
+                return any(_cruza_seg(sec["p"], pt["p"], p1, p2) for p1, p2 in linhas_tr)
             while len(lst) + bocas_tronco[nome] > 8:
-                if not secs:
+                if not secs or all(cruza_tronco(secs[0], pt) for pt in lst if pt["tipo"] != "L"):
                     # sem 2ª luminária: uma tomada passa a sair da tomada vizinha do mesmo
                     # cômodo (ramal tomada -> tomada, pelo canto da base do triângulo)
                     tts = [pt for pt in lst if pt["tipo"] == "T" and pt["b"]["nome"] != "ADCE_TA_2PT"]
@@ -282,6 +327,7 @@ class FiacaoPlanta(Fiacao):
                 sec = secs[0]
                 tom = [pt for pt in lst if pt["tipo"] == "T" or
                        (pt["tipo"] == "S" and pt.get("letra") == sec.get("letra"))]
+                tom = [pt for pt in tom if not cruza_tronco(sec, pt)]
                 if not tom:
                     avisos.append(f"{nome}: bola central passaria de 8 bocas")
                     break
@@ -577,6 +623,56 @@ class FiacaoPlanta(Fiacao):
             if not melhorou:
                 break
         aplicar(idx)
+        if self.polir:
+            # o que ainda cruza porta, eletroduto ou símbolo: procura um desvio com muito mais
+            # curvas e com as bocas livres das duas caixas
+            extras = [(a, b, s1, s2) for a in (0.2, 0.5, 0.9) for b in (0.2, 0.5, 0.9)
+                      for s1 in (0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9)
+                      for s2 in (0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9)]
+            for _ in range(3):
+                mudou = False
+                for item in azuis + amarelos:
+                    l = dict(tipo="azul" if any(item is a for a in azuis) else "amarelo",
+                             b0=item["b0"], b2=item["b2"],
+                             e0=None, e2=None)
+                    usadas = [c["cv"][k] for c in azuis + amarelos if c is not item for k in (0, -1)]
+                    p0s = [p for p in self._portas(l["b0"]) if all(math.dist(p[0], u) > 0.5 for u in usadas)]
+                    p2s = [p for p in self._portas(l["b2"]) if all(math.dist(p[0], u) > 0.5 for u in usadas)]
+                    l["e0"] = min(self._portas(l["b0"]), key=lambda p: math.dist(p[0], item["cv"][0]))
+                    l["e2"] = min(self._portas(l["b2"]), key=lambda p: math.dist(p[0], item["cv"][-1]))
+                    atual, item["motivos"], _, _ = avaliar(l, item["bend"], azuis, amarelos, eu=item)
+                    item["viol"] = atual
+                    if atual < CRUZA:
+                        continue
+                    melhor = None
+                    for p0 in p0s:
+                        for p2 in p2s:
+                            l["e0"], l["e2"] = p0, p2
+                            for forma in extras:
+                                g = self.curva(p0, p2, forma)
+                                # descarta logo a curva que passa em porta ou muito comprida
+                                cv = g["amostra"]
+                                comp = sum(math.dist(u, v) for u, v in zip(cv, cv[1:]))
+                                if comp > 1.8 * math.dist(cv[0], cv[-1]) + 60 or porta_cruza(cv):
+                                    continue
+                                if melhor and comp / 100 >= melhor[0]:
+                                    continue
+                                # nota: encostar (1) vale o mesmo que 1 m de eletroduto a mais
+                                v, m_, g, _ = avaliar(l, forma, azuis, amarelos, eu=item)
+                                nt = v + comp / 100 + 5 * sum("encosta" in t_ for t_ in m_)
+                                if v < atual and (melhor is None or nt < melhor[0]):
+                                    # nem cruza, já junto da caixa, outro que chega na mesma caixa
+                                    nt += 10 * sum(d_poli(g["amostra"], c["cv"]) < 4 for c in azuis + amarelos
+                                                   if c is not item and toca(caixa(g["amostra"]), c["cx"]))
+                                if v < atual and (melhor is None or nt < melhor[0]):
+                                    melhor = (nt, forma, m_, g, v)
+                    if melhor:
+                        g = melhor[3]
+                        item.update(cv=g["amostra"], cx=caixa(g["amostra"]), viol=melhor[4],
+                                    motivos=melhor[2], geo=g, bend=melhor[1])
+                        mudou = True
+                if not mudou:
+                    break
         bocas = {}
         for c in azuis + amarelos:
             for b in (c["b0"], c["b2"]):
@@ -608,8 +704,14 @@ def mover_rotulos(f, comodos, grupos=()):
         dono = next((g for _, g in comodos if g.buffer(5).contains(Point(x0, y0))), None)
         achou = None
         # de preferência com 3 cm de folga de qualquer outro texto/símbolo (legível na
-        # impressão); só se não houver lugar assim, sem folga
-        for folga in (3, 0):
+        # impressão); só se não houver lugar assim, sem folga. Nome de cômodo pequeno que não
+        # cabe em lugar nenhum encolhe (até a metade) e procura de novo
+        encolhe = f.polir and e.dxf.layer != fz.LAYT
+        for folga in (3, 0) + (("menor", 3, "menor", 0, "menor", 0) if encolhe else ()):
+            if folga == "menor":
+                e.dxf.height *= 0.8
+                r = caixa_texto_real(e)
+                continue
             for raio in range(3, 160, 3):
                 for k in range(36):
                     a = 2 * math.pi * k / 36
@@ -629,6 +731,7 @@ def mover_rotulos(f, comodos, grupos=()):
                     break
             if achou:
                 break
+        item[1] = r
         if achou:
             dx, dy, nr = achou
             origem[id(e)] = r
@@ -783,20 +886,57 @@ def condutos(arestas, circs_hub, circs):
     return saida
 
 
-def ZONA(nome):
-    n = ip.sem_acento(nome).upper()
-    if any(k in n for k in ("QUARTO", "SUITE", "DORM")):
-        return "intimo"
-    if any(k in n for k in ("BANH", "WC", "LAVABO", "CIRC", "CORRED", "HALL", "COZ", "SERV",
-                            "LAVAND", "COPA")):
-        return "molhado"
-    if any(k in n for k in ("SALA", "JANTAR", "ESTAR", "GARAG", "VARAND", "TV")):
-        return "social"
-    return None
+ZONA = ip.ZONA
 
 
 def _banheiro(nome):
     return any(k in nome.upper() for k in ("BANH", "WC", "LAVABO"))
+
+
+def arvore_rotas(pos, zona, saidas_qd, ramais):
+    """Casa com hall de entrada: as mesmas rotas por grupo, com o grupo gravado em cada ponto (pelas
+    portas) e o custo de cada trecho contando o que ele teria de cruzar: distância + 3 m por porta +
+    1,5 m por ramal de outro cômodo + 3 m por luminária no caminho. saidas_qd: [(ponto, direção)]
+    das bocas do QD (frente, costas e pontas); ramais: {cômodo: [pontos]}."""
+    hubs = [n for n in pos if n != "QD"]
+
+    def seg(a, b, p1, p2):
+        n = 300 * portas_no_caminho(p1, p2)
+        for h in hubs:
+            if h not in (a, b):
+                n += 300 * (d_ponto_seg(pos[h], p1, p2) < 50)
+            if h != a or a == "QD":
+                n += 150 * sum(_cruza_seg(p1, p2, pos[h], q) for q in ramais.get(h, []) if h != b)
+        return math.dist(p1, p2) + n
+
+    def custo(a, b):
+        extra = 1e4 if _banheiro(a) and not _banheiro(b) else 0
+        if "VARANDA" in b.upper() and any("ENTRADA" in h.upper() for h in hubs) and "ENTRADA" not in a.upper():
+            extra += 2000                # a luz da varanda sai do hall, ao lado da porta da rua
+        if a != "QD":
+            return seg(a, b, pos[a], pos[b]) + extra
+        return min(seg(a, b, (p[0] + d[0] * 60, p[1] + d[1] * 60), pos[b]) for p, d in saidas_qd) + 60
+
+    arestas = []
+    for z in ("social", "molhado", "intimo"):
+        grupo = [n for n in hubs if zona.get(n, "molhado") == z]
+        if not grupo:
+            continue
+        primeiro = min(grupo, key=lambda n: (custo("QD", n) + (1e4 if _banheiro(n) else 0), n))
+        arestas.append(("QD", primeiro))
+        feitos, resto = [primeiro], [n for n in grupo if n != primeiro]
+        while resto:
+            a, b = min(((a, b) for a in feitos for b in resto), key=lambda ab: (custo(*ab), ab))
+            arestas.append((a, b))
+            feitos.append(b)
+            resto.remove(b)
+    return arestas
+
+
+def d_ponto_seg(p, a, b):
+    L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2 or 1
+    t = max(0, min(1, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2))
+    return math.dist(p, (a[0] + t * (b[0] - a[0]), a[1] + t * (b[1] - a[1])))
 
 
 def arvore_zonas(pos):
@@ -1032,6 +1172,11 @@ def main():
 
     # luminária-hub de cada cômodo (a 1ª); a 2ª luminária vira ponto do cômodo
     hubs, pontos = {}, {}
+    zona_pt = {p["comodo"]: p["zona"] for p in pts if p.get("zona")}
+    if zona_pt:
+        f.polir = True
+        # cômodo com 2 luzes: o tronco chega na mais perto do QD
+        pts.sort(key=lambda p: math.dist(p["p"], qd["ins"]) if p["tipo"] == "luz" else 0)
     jardim = [p for p in pts if p["tipo"] == "jardim"]
     for p in pts:
         if p["tipo"] == "luz":
@@ -1100,7 +1245,14 @@ def main():
         entradas = [sw_jardim["comodo"]]
     elif jardim:
         entradas = sorted(hubs, key=lambda n: min(math.dist(hubs[n]["ins"], j["p"]) for j in jardim))[:3]
-    arvore = arvore_zonas(pos)
+    if zona_pt:
+        arvore = arvore_rotas(pos, zona_pt, f._portas(qd),
+                              {n: [q["p"] for q in v] for n, v in pontos.items()})
+    else:
+        arvore = arvore_zonas(pos)
+    if os.environ.get("SO_ARVORE"):
+        print(arvore)
+        return
     for ent in entradas:
         ch = {n: set(v) for n, v in circs_hub.items()}
         if jardim:
@@ -1346,15 +1498,34 @@ def main():
     def comp_cv(t):
         return sum(math.dist(a, b) for a, b in zip(t["cv"], t["cv"][1:]))
     grupos = []
+    # luz comandada do cômodo vizinho (jantar aceso na sala de estar): o retorno vai pelo tronco,
+    # da caixa do cômodo do interruptor até a caixa do cômodo da luz
+    pai_de = {b: a for a, b in arvore}
+    def ate_qd(n):
+        return [n] + (ate_qd(pai_de[n]) if n in pai_de else [])
+    volta = {}
+    for p in pts:
+        if p["tipo"] == "int" and p.get("comanda") in hubs and p["comodo"] in hubs:
+            c1, c2 = ate_qd(p["comodo"]), ate_qd(p["comanda"])
+            for lado in ([n for n in c1 if n not in c2], [n for n in c2 if n not in c1]):
+                for n in lado:
+                    volta.setdefault((pai_de[n], n), []).append((p["circ_cmd"], p["letra"]))
+    def cl_t(t, c):
+        ls = [l_ for c_, l_ in volta.get((t["pai"], t["filho"]), []) if c_ == c] if volta else []
+        return cl(c, ["F", "N"] + ["R"] * len(ls) + ["T"], ",".join(ls)) if ls else cl(c)
     for t in sorted(azuis, key=lambda t: (comp_cv(t), -len(no_trecho[t["trecho"]]))):
-        grupos.append((t["B"], [cl(c) for c in no_trecho[t["trecho"]]]))
+        grupos.append((t["B"], [cl_t(t, c) for c in no_trecho[t["trecho"]]]))
     for y in amarelos:
         pt = y["pt"]
         cls = [cl(c, tk, lt) for c, tk, lt in fios_ponto(dict(pt, tipo=pt["tipo_orig"]), volt)]
         for q in pt.get("colados", []):          # o ponto colado vai no MESMO eletroduto
             for c, tk, lt in fios_ponto(dict(q, tipo=q["tipo_orig"]), volt):
-                if not any(k[0] == str(c) and k[2] == tk for k in cls):
+                igual = next((i for i, k in enumerate(cls) if k[0] == str(c) and k[2] == tk), None)
+                if igual is None:
                     cls.append(cl(c, tk, lt))
+                elif tk == ["F", "R"] and lt != cls[igual][3]:
+                    # dois interruptores simples do mesmo circuito: 1 fase e um retorno para cada
+                    cls[igual] = cl(c, ["F", "R", "R"], f"{cls[igual][3]},{lt}")
         # 2ª luminária / tomada que alimenta outra: + circuitos que seguem dela
         ja = {k[0] for k in cls}
         cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])
@@ -1390,6 +1561,7 @@ def main():
         f.obst.remove(r)
     txt_antes, f.textos = f.textos, []
     n_o = len(f.obst)
+    f.lider_evita = lambda: []
     sem_g = f.encaixar_grupos(primeiros)
     novos = f.obst[n_o:]
     f.obst += fora
@@ -1402,7 +1574,25 @@ def main():
     estouro = sum(1 for n in bocas.values() if n > 8)
 
     # 4) risquinhos: o resto (troncos menores, ramais, jardim), na melhor ordem
-    sem = sem_g + f.encaixar_grupos(grupos)
+    f.lider_evita = lambda: [r for _, r in f.moveis]
+    if f.polir and f.encaixar_grupos(grupos, so_ensaio=True):
+        f.lider_evita = lambda: [r for e, r in f.moveis if e.dxf.layer != "TEXTO"]
+        # algum grupo não coube: os NOMES dos cômodos saem da frente, os grupos escolhem o lugar
+        # e só depois os nomes se ajustam (as etiquetas dos pontos ficam onde estão)
+        fora = [r for e, r in f.moveis if r in f.obst and e.dxf.layer == "TEXTO"]
+        for r in fora:
+            f.obst.remove(r)
+        caixas_m = [tuple(r) for r in fora]
+        guardados = [t for t in f.textos if tuple(t[0]) in caixas_m]
+        f.textos = [t for t in f.textos if tuple(t[0]) not in caixas_m]
+        n_o = len(f.obst)
+        sem = sem_g + f.encaixar_grupos(grupos)
+        novos = f.obst[n_o:]
+        f.obst += fora
+        f.textos = guardados + f.textos
+        mover_rotulos(f, comodos, novos)
+    else:
+        sem = sem_g + f.encaixar_grupos(grupos)
 
     # 5) FCA pelo traçado e bitola do eletroduto (caderno do Arthur)
     L = ["ELETRODUTOS — FCA pelo traçado e bitola do eletroduto (taxa de 40 %)", "",
@@ -1410,7 +1600,7 @@ def main():
     for t in azuis:
         cs = no_trecho[t["trecho"]]
         n = len(cs)
-        area = sum(len(cl(c)[2]) * AREA_CABO[circs[c]["fio"]] for c in cs)
+        area = sum(len(cl_t(t, c)[2]) * AREA_CABO[circs[c]["fio"]] for c in cs)
         el = next((nm for nm, ar in ELETRODUTO if area <= ar), "maior que 2\"")
         L.append(f"  {t['trecho']:<32} {n:>2}   {fca_de(n):.2f}   {area:7.2f}   {el}")
     if FCA_FIXO:

@@ -696,7 +696,7 @@ class Fiacao:
 
     ensaio = False       # True = só procura o lugar, não desenha
 
-    def encaixar_grupos(self, grupos, tentativas=14):
+    def encaixar_grupos(self, grupos, tentativas=14, so_ensaio=False):
         """Desenha todos os grupos [(curva B, clusters)]. A ordem importa (quem vem antes
         pega o lugar): ensaia sem desenhar, põe os que ficaram sem lugar na frente e repete;
         no fim desenha com a melhor ordem. Devolve quantos ficaram sem lugar."""
@@ -720,6 +720,8 @@ class Fiacao:
                 break
             ordem = falhos + [k for k in ordem if k not in falhos]
         self.ensaio = False
+        if so_ensaio:
+            return melhor[0][0]
         return len(rodar(melhor[1]))
 
     def _grupo(self, B, fileiras, dentro_de=None, dono=None):
@@ -782,6 +784,11 @@ class Fiacao:
                     if inc != inclinado:
                         continue
                     if True:
+                        if getattr(self, "polir", False):
+                            # raminho quase paralelo ao eletroduto parece continuação dele
+                            cz = abs((bx - cp[0]) * (q[1] - p_[1]) - (by - cp[1]) * (q[0] - p_[0]))
+                            if cz < 0.42 * L * (math.dist(cp, (bx, by)) or 1):
+                                continue
                         ox = bx if lado > 0 else bx - largura
                         ret = (ox + rel[0], by + rel[1], ox + rel[2], by + rel[3])
                         ponta = (bx, by)
@@ -789,6 +796,10 @@ class Fiacao:
                             continue
                         lider = (cp, ponta)
                         if any(seg_no_ret(cp, ponta, o) for o, _ in self.textos):
+                            continue
+                        # nem corta nome de cômodo ou etiqueta de ponto
+                        if getattr(self, "polir", False) and \
+                                any(seg_no_ret(cp, ponta, o) for o in self.lider_evita()):
                             continue
                         # nem corta outro GRUPO (a caixa inteira, não só os textos dele), e a
                         # caixa deste não cai em cima do raminho de outro

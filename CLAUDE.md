@@ -502,6 +502,21 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - ar em pedaço curto de parede (ao lado da janela) quando não há outro; nunca com a condensadora na garagem;
   - nomes traduzidos na CÓPIA e afastados da luminária (planta em português: não mexe nos nomes).
   Conferido: AVA3 e casa média com os mesmos pontos e textos de antes.
+- ELETRODUTOS NA PLANTA DE FORA (22/12/2026, mesma casa; o Arthur: "pode deixar a cozinha assim mesmo").
+  - Letra "l" de comando sai como L MAIÚSCULO: o "l" da ROMANS é um risco e sumia ao lado da linha da
+    luminária (Arthur: "Quarto 2 não tem letra na lâmpada"). Continua sem pular letra.
+  - Planta em mm ou m: a ferramenta trabalha numa CÓPIA em cm (cotas também em cm).
+  - Casa com HALL DE ENTRADA: as 3 rotas seguem as PORTAS (gravado em cada ponto como "zona"): social = corredor,
+    salas, hall, varanda; molhada = lavanderia, banheiro, garagem (porta para a lavanderia), cozinha; íntima =
+    suíte, closet, quartos. Cada circuito de luz/tomada seca fica dentro de UMA rota. O custo do trecho conta
+    porta, ramal e luminária no caminho.
+  - Cômodo com 2 luminárias: o tronco chega na mais perto do QD e cada tomada sai da luminária mais perto.
+  - Luz comandada do cômodo vizinho (jantar): o retorno vai no tronco ("1 e" com R).
+  - Nomes no padrão do AVA3 (layer TEXTO, ROMANS, cor 20, 18); as medidas do arquiteto não vão para a cópia;
+    nome sem lugar encolhe até a metade. Divisas do espaço aberto ficam gravadas (layer CONFERENCIA DIVISAS).
+  - O conferidor só via porta na layer "Portas": agora vale PORTA/DOOR, e ele também acusa nome sobre risquinho.
+  - Resultado: 0 eletroduto x eletroduto, 0 grupo sem lugar, 2 eletrodutos sobre porta, os dois na lavanderia (a
+    luminária do centro fica encostada no giro da porta da garagem). Fases A 9780 / B 9845 / C 9735. ~5 min.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

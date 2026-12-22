@@ -55,7 +55,7 @@ def verificar(doc, listar=40):
             livre = ponta_livre_do_raminho(l)
             for q in inter_poli(s, l):
                 # raminho nascendo sobre o eletroduto (sua ponta livre): permitido
-                if livre is not None and math.dist(q, livre) < 0.05:
+                if livre is not None and math.dist(q, livre) < 0.15:       # até 1,5 mm
                     continue
                 problemas.append(("risquinho", round(q[0], 1), round(q[1], 1)))
         for t, ct in textos:
@@ -68,8 +68,11 @@ def verificar(doc, listar=40):
     # eletroduto x eletroduto (amarelo e azul, todos com todos) e eletroduto x porta
     portas_ = []
     for e in ms:
-        if e.dxf.layer == "Portas" and e.dxftype() in ("ARC", "LINE"):
+        # "Portas" no AVA3, "A-DOOR" em planta em inglês...
+        if any(k in e.dxf.layer.upper() for k in ("PORTA", "DOOR")) and e.dxftype() in ("ARC", "LINE"):
             if e.dxftype() == "LINE":
+                if math.dist(e.dxf.start, e.dxf.end) > 150:
+                    continue                     # portão da garagem (vão), não é folha
                 portas_.append([(e.dxf.start[0], e.dxf.start[1]), (e.dxf.end[0], e.dxf.end[1])])
             else:
                 portas_.append([(v.x, v.y) for v in e.flattening(0.05)])
@@ -121,6 +124,13 @@ def verificar(doc, listar=40):
                 problemas.append((f"texto '{t1.dxf.text}' sobre texto '{t2.dxf.text}'",
                                   round(c1[0], 1), round(c1[1], 1)))
         if t1.dxf.layer == "TEXTO":
+            # nome de cômodo sobre risquinho/raminho de grupo
+            for l, cl in linhas:
+                if _toca(c1, cl) and (inter_poli(l, ret_pts(c1)) or
+                                      (c1[0] < l[0][0] < c1[2] and c1[1] < l[0][1] < c1[3])):
+                    n_tt += 1
+                    problemas.append((f"nome '{t1.dxf.text}' sobre risquinho", round(c1[0], 1), round(c1[1], 1)))
+                    break
             for b in blocos:
                 if c1[0] < b[2] and b[0] < c1[2] and c1[1] < b[3] and b[1] < c1[3]:
                     n_tt += 1

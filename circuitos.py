@@ -143,10 +143,16 @@ def dividir(pts):
                               "fca": fca, "curva": curva})
 
     # iluminação: social, depois íntima (como no AVA3: "iluminação área íntima")
-    add("Iluminação", empacotar(por_comodo(luzes, lambda n: not tem(n, INTIMA))), 1.5,
-        FCA_PADRAO, "B")
-    add("Iluminação", empacotar(por_comodo(luzes, lambda n: tem(n, INTIMA))), 1.5,
-        FCA_PADRAO, "B")
+    zona = {p["comodo"]: p["zona"] for p in pts if p.get("zona")}
+    if zona:
+        # casa com hall de entrada: cada circuito fica dentro de UMA rota do quadro
+        grupos_l = [lambda n, z=z: zona.get(n) == z for z in ("social", "molhado", "intimo")]
+        grupos_t = [lambda n, z=z: zona.get(n) == z for z in ("social", "intimo", "molhado")]
+    else:
+        grupos_l = [lambda n: not tem(n, INTIMA), lambda n: tem(n, INTIMA)]
+        grupos_t = grupos_l
+    for fz_ in grupos_l:
+        add("Iluminação", empacotar(por_comodo(luzes, fz_)), 1.5, FCA_PADRAO, "B")
     # jardim: circuito próprio, abaixo de 1270 W, fio 1,5 como toda iluminação
     # (Arthur, 11/12/2026: "o certo seria dividir e deixar iluminação 1,5 mm"; o 2,5 do
     # circuito 16 do AVA3 foi atalho da época). Só sobe a bitola se I_C não passar.
@@ -155,10 +161,9 @@ def dividir(pts):
             FCA_PADRAO, "B")
     # tomadas secas: social, depois íntima
     seca = lambda n: not tem(n, BANHEIRO + MOLHADA)
-    add("TUG", empacotar(por_comodo(tugs, lambda n: seca(n) and not tem(n, INTIMA))), 2.5,
-        FCA_PADRAO, "B")
-    add("TUG", empacotar(por_comodo(tugs, lambda n: seca(n) and tem(n, INTIMA))), 2.5,
-        FCA_PADRAO, "B")
+    for fz_ in grupos_t:
+        add("TUG", empacotar(por_comodo(tugs, lambda n, fz_=fz_: seca(n) and fz_(n))), 2.5,
+            FCA_PADRAO, "B")
     # áreas molhadas (cozinha, serviço, garagem): só delas, curva C
     add("TUG", empacotar(por_comodo(tugs, lambda n: tem(n, MOLHADA))), 2.5, FCA_PADRAO, "C")
     # banheiros: cada um no seu circuito, FCA 0,60, curva C (circuitos 10 e 12 do AVA3)
@@ -229,7 +234,9 @@ def letras(circuitos, pts):
         for p in c["pontos"]:
             chave = (p["comodo"], p.get("sub", "luz"))
             if chave not in cmd:
-                cmd[chave] = LETRAS[i % 26]
+                # o "l" minúsculo da ROMANS é só um risco e some ao lado da linha da luminária
+                # (Arthur, 22/12/2026: "Quarto 2 não tem letra na lâmpada"): escreve L maiúsculo
+                cmd[chave] = LETRAS[i % 26].replace("l", "L")
                 i += 1
             p["letra"] = cmd[chave]
     # interruptores: a letra das luzes do cômodo que ele comanda; circuito = o das luzes
@@ -237,7 +244,7 @@ def letras(circuitos, pts):
         if p["tipo"] not in ("int", "int+tug"):
             continue
         alvo = p.get("comanda", p["comodo"])
-        ls = sorted({v for (n, _), v in cmd.items() if n == alvo})
+        ls = sorted({v for (n, _), v in cmd.items() if n == alvo}, key=str.lower)
         p["letra"] = ",".join(ls) if ls else "?"
         luz = next((q for q in pts if q.get("comodo") == alvo
                     and q["tipo"] in ("luz", "jardim") and "circ" in q), None)

@@ -480,6 +480,10 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - varanda/calçada com contorno próprio (layer PAVE, DECK, VARANDA...) usa esse contorno;
   - espaço aberto: corta onde as áreas batem com a medida escrita embaixo do nome ("5,24 x 5,08 m" ou
     "26,6 m²"); sem medida escrita, corta no meio, como antes;
+  - DIVISA PELA PAREDE (Arthur, 22/12/2026: "eu cortaria exatamente na metade após a parede do banheiro
+    terminar"): perto do corte pela área (até 40 cm), a divisa vai para a linha da parede que termina ali
+    ou para a METADE do que sobra entre o fim dessa parede e a parede da frente. Casa de 3 quartos:
+    estar | jantar na metade (2,17 m de cada lado) e cozinha na linha da parede do banheiro;
   - a listagem mostra a área lida x a escrita, para conferir.
   Conferido: AVA3 e casa média continuam com o mesmo resultado de antes.
   O DXF dessa casa é de terceiros: não colocar no repositório.

@@ -354,7 +354,10 @@ def montar(caminho, janela=None, layer_paredes=None):
                 comodos.append({"nome": nms[0][0], "geo": peca, "rotulo": nms[0][1:]})
                 continue
             escrita = {(x, y): medida_escrita(textos, x, y, m) for _, x, y in nms}
-            for sn, x, y, parte in _dividir(peca, nms, escrita, m):
+            # quinas na coordenada EXATA da parede no DXF (o polígono tem folga de 1,5 cm)
+            vert = [q for s_ in paredes for q in s_]
+            quinas = [min(vert, key=lambda v: math.dist(v, q)) for q in _quinas(peca)]
+            for sn, x, y, parte in _dividir(peca, nms, escrita, m, quinas):
                 comodos.append({"nome": sn, "geo": parte, "rotulo": (x, y), "dividido": True})
 
     for q in PISOS:
@@ -542,12 +545,35 @@ def _melhor_corte(p, a, b, meio, faz, g1, g2, escrita, m):
     return melhor[1]
 
 
-def _dividir(p, nomes, escrita=None, m=1.0):
+def _quinas(p):
+    """Quinas onde uma parede termina dentro do espaço aberto (cantos reentrantes)."""
+    from shapely.geometry.polygon import orient
+    c = list(orient(p.simplify(1e-6), 1.0).exterior.coords)[:-1]
+    out = []
+    for i, (x, y) in enumerate(c):
+        (ax, ay), (bx, by) = c[i - 1], c[(i + 1) % len(c)]
+        if (x - ax) * (by - y) - (y - ay) * (bx - x) < 0:
+            out.append((x, y))
+    return out
+
+
+def _pela_parede(c, eixo, a, b, quinas, limites, m):
+    """Ajuste do Arthur (22/12/2026): a divisa segue a parede. Entre os nomes a e b, vale a linha
+    da parede que termina ali, ou a metade do que sobra depois dela até a parede da frente.
+    Só troca se ficar a até 40 cm do corte c."""
+    alinhado = [q[eixo] for q in quinas]
+    metade = [(v + lim) / 2 for v in alinhado for lim in limites]
+    cand = [v for v in alinhado + metade if a < v < b and abs(v - c) <= 0.40 * m]
+    return min(cand, key=lambda v: abs(v - c), default=c)
+
+
+def _dividir(p, nomes, escrita=None, m=1.0, quinas=None):
     """Espaço aberto com vários nomes: corta reto (na horizontal ou na vertical) no meio do
     maior vão entre os nomes, e repete em cada lado até sobrar um nome por pedaço."""
     if len(nomes) == 1:
         s, x, y = nomes[0]
         return [(s, x, y, p)]
+    quinas = _quinas(p) if quinas is None else quinas      # as do espaço inteiro
     xs = sorted(nomes, key=lambda t: t[1])
     ys = sorted(nomes, key=lambda t: t[2])
     gx = max((b[1] - a[1], i) for i, (a, b) in enumerate(zip(xs, xs[1:])))
@@ -559,21 +585,22 @@ def _dividir(p, nomes, escrita=None, m=1.0):
 
         def faz(c):
             return box(bx0, by0, c, by1), box(c, by0, bx1, by1)
-        a, b = xs[i][1], xs[i + 1][1]
+        a, b, eixo, limites = xs[i][1], xs[i + 1][1], 0, (bx0, bx1)
     else:
         i = gy[1]
         g1, g2 = ys[:i + 1], ys[i + 1:]
 
         def faz(c):
             return box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
-        a, b = ys[i][2], ys[i + 1][2]
-    lado1, lado2 = faz(_melhor_corte(p, a, b, (a + b) / 2, faz, g1, g2, escrita or {}, m))
+        a, b, eixo, limites = ys[i][2], ys[i + 1][2], 1, (by0, by1)
+    corte = _melhor_corte(p, a, b, (a + b) / 2, faz, g1, g2, escrita or {}, m)
+    lado1, lado2 = faz(_pela_parede(corte, eixo, a, b, quinas, limites, m))
     out = []
     for lado, g in ((lado1, g1), (lado2, g2)):
         parte = p.intersection(lado)
         if parte.geom_type != "Polygon":
             parte = max(getattr(parte, "geoms", [parte]), key=lambda q: q.area)
-        out += _dividir(parte, g, escrita, m)
+        out += _dividir(parte, g, escrita, m, quinas)
     return out
 
 

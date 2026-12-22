@@ -583,17 +583,19 @@ class FiacaoPlanta(Fiacao):
         return azuis, amarelos, bocas, avisos
 
 
-def mover_rotulos(f, comodos):
+def mover_rotulos(f, comodos, grupos=()):
     """Rótulo de ponto (nº, potência, '-1- a') cortado por eletroduto vai para o lugar livre
     mais perto (anel de 4 em 4 cm, até 70 cm), no mesmo cômodo, sem encostar em nada."""
     movidos, presos = 0, 0
-    lista_presos = []
+    lista_presos, origem = [], {}
     for item in f.moveis:
         e, r = item
         f1 = 1.5
         rf = (r[0] - f1, r[1] - f1, r[2] + f1, r[3] + f1)
         sobre = any(sobrepoe(r, b["ret"], 0) for b in f.blocos) or \
-            any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis)
+            any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis) or \
+            any(sobrepoe(r, o, 0) for o in grupos) or \
+            any(fz.seg_no_ret(a_, b_, r) for _, (a_, b_) in f.grupos_ret)
         if not sobre and not any(fz.seg_no_ret(p, q, rf) for p, q in f.segs):
             continue
         cxr, cyr = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
@@ -616,7 +618,8 @@ def mover_rotulos(f, comodos):
                         continue
                     if not f.livre((nr[0] - folga, nr[1] - folga, nr[2] + folga, nr[3] + folga), f.casa):
                         continue
-                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas):
+                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas) or \
+                            any(fz.seg_no_ret(a_, b_, nr) for _, (a_, b_) in f.grupos_ret):
                         continue
                     achou = (dx, dy, nr)
                     break
@@ -626,6 +629,7 @@ def mover_rotulos(f, comodos):
                 break
         if achou:
             dx, dy, nr = achou
+            origem[id(e)] = r
             mover_texto(e, (x0 + dx, y0 + dy))
             item[1] = nr
             f.obst.append(nr)
@@ -634,6 +638,49 @@ def mover_rotulos(f, comodos):
             f.obst.append(r)
             presos += 1
             lista_presos.append(f"'{e.dxf.text}' ({x0:.0f}, {y0:.0f})")
+    # DE VOLTA PARA PERTO: quando todos já saíram do caminho, sobra lugar mais perto do
+    # ponto — a etiqueta que foi para longe volta (senão parece ser de outro símbolo)
+    for _ in range(3):
+        mudou = False
+        for item in sorted(f.moveis, key=lambda it: it[0].dxf.height):
+            e, r = item
+            r0 = origem.get(id(e))
+            if r0 is None or r not in f.obst:
+                continue
+            longe = math.dist(r[:2], r0[:2])
+            if longe < 12:
+                continue
+            f.obst.remove(r)
+            cxo, cyo = (r0[0] + r0[2]) / 2, (r0[1] + r0[3]) / 2
+            dono = next((g for _, g in comodos if g.buffer(5).contains(Point(cxo, cyo))), None)
+            novo = None
+            for raio in range(0, int(longe) - 2, 2):
+                for k in range(48 if raio else 1):
+                    a = 2 * math.pi * k / 48
+                    dx, dy = raio * math.cos(a), raio * math.sin(a)
+                    nr = (r0[0] + dx, r0[1] + dy, r0[2] + dx, r0[3] + dy)
+                    if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
+                                                 dono.contains(Point(nr[2], nr[3]))):
+                        continue
+                    if not f.livre((nr[0] - 1.5, nr[1] - 1.5, nr[2] + 1.5, nr[3] + 1.5), f.casa):
+                        continue
+                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas) or \
+                            any(fz.seg_no_ret(a_, b_, nr) for _, (a_, b_) in f.grupos_ret):
+                        continue
+                    novo = nr
+                    break
+                if novo:
+                    break
+            if novo:
+                x0, y0 = ponto_texto(e)
+                mover_texto(e, (x0 + novo[0] - r[0], y0 + novo[1] - r[1]))
+                item[1] = novo
+                f.obst.append(novo)
+                mudou = True
+            else:
+                f.obst.append(r)
+        if not mudou:
+            break
     print(f"  rótulos de ponto afastados do eletroduto: {movidos}" + (f"  | sem lugar: {presos}" if presos else ""))
     if lista_presos:
         print("    presos (conferir): " + ", ".join(lista_presos))
@@ -746,6 +793,10 @@ def ZONA(nome):
     return None
 
 
+def _banheiro(nome):
+    return any(k in nome.upper() for k in ("BANH", "WC", "LAVABO"))
+
+
 def arvore_zonas(pos):
     """Jeito do Arthur (11/12/2026, desenho à mão): GRUPOS DE CÔMODOS, 1 rota do QD por grupo
     (íntimo, molhado, social). A rota sai do QD para o cômodo do grupo mais perto dele e segue de
@@ -765,7 +816,11 @@ def arvore_zonas(pos):
         arestas.append(("QD", primeiro))
         feitos, resto = [primeiro], [n for n in grupo if n != primeiro]
         while resto:
-            a, b = min(((a, b) for a in feitos for b in resto), key=lambda ab: math.dist(pos[ab[0]], pos[ab[1]]))
+            # banheiro é fim de linha: a rota de outro cômodo não passa por dentro dele
+            # (22/12/2026: a cozinha do AVA3 ia pelo banho e juntava 10 circuitos no trecho)
+            a, b = min(((a, b) for a in feitos for b in resto), key=lambda ab: (
+                math.dist(pos[ab[0]], pos[ab[1]])
+                + (1e4 if _banheiro(ab[0]) and not _banheiro(ab[1]) else 0)))
             arestas.append((a, b))
             feitos.append(b)
             resto.remove(b)
@@ -1224,24 +1279,17 @@ def main():
             lets = sorted(x for x in letras_abaixo(j) if x)
             tracejados.append((g["B"], jardim[0]["circ"], lets))
 
-    mover_rotulos(f, comodos)
-
-    # 3) bocas
-    print("  bocas por bola (limite 8): " + ", ".join(
-        f"{f.comodo_de(f._centro(b))}={bocas[id(b)]}" for b in f.blocos if id(b) in bocas))
-    estouro = sum(1 for n in bocas.values() if n > 8)
-
-    # 4) risquinhos: troncos (maiores) primeiro, depois ramais e jardim
     def cl(c, ticks=None, letra=None):
         bit = f"#{circs[c]['fio']:g}".replace(".", ",")
         return (str(c), bit, ticks or (["F", "F", "T"] if volt[c] == 220 else ["F", "N", "T"]), letra)
-    sem = 0
+
+    # 4) risquinhos: troncos (maiores) primeiro, depois ramais e jardim
     # troncos CURTOS primeiro: têm menos lugar para o grupo; o comprido acha outro ponto
     def comp_cv(t):
         return sum(math.dist(a, b) for a, b in zip(t["cv"], t["cv"][1:]))
+    grupos = []
     for t in sorted(azuis, key=lambda t: (comp_cv(t), -len(no_trecho[t["trecho"]]))):
-        if not f.grupo(t["B"], [cl(c) for c in no_trecho[t["trecho"]]], dono=id(t["B"])):
-            sem += 1
+        grupos.append((t["B"], [cl(c) for c in no_trecho[t["trecho"]]]))
     for y in amarelos:
         pt = y["pt"]
         cls = [cl(c, tk, lt) for c, tk, lt in fios_ponto(dict(pt, tipo=pt["tipo_orig"]), volt)]
@@ -1266,11 +1314,37 @@ def main():
         # circuitos do grupo do eletroduto que chega na vizinha — não repete o grupo
         if pt.get("pai_t") and sum(math.dist(a, b) for a, b in zip(y["cv"], y["cv"][1:])) < 45:
             continue
-        if cls and not f.grupo(y["B"], cls, dono=id(y["B"])):
-            sem += 1
+        if cls:
+            grupos.append((y["B"], cls))
     for B, c, lets in tracejados:
-        if not f.grupo(B, [cl(c, ["N"] + ["R"] * len(lets) + ["T"], ",".join(lets))], dono=id(B)):
-            sem += 1
+        grupos.append((B, [cl(c, ["N"] + ["R"] * len(lets) + ["T"], ",".join(lets))]))
+
+    # GRUPOS GRANDES (5+ circuitos) e os de eletroduto CURTO (< 90 cm) têm poucos lugares:
+    # escolhem antes. Nomes e etiquetas, que podem andar, saem da frente e se ajustam
+    # depois (mover_rotulos)
+    def comp_b(B):
+        return sum(math.dist(a, b) for a, b in f.segs_curva.get(id(B), []))
+    primeiros = sorted((g for g in grupos if len(g[1]) >= 5), key=lambda g: -len(g[1])) + \
+        sorted((g for g in grupos if len(g[1]) < 5 and 0 < comp_b(g[0]) < 90), key=lambda g: comp_b(g[0]))
+    grupos = [g for g in grupos if not any(g is h for h in primeiros)]
+    fora = [r for _, r in f.moveis if r in f.obst]
+    for r in fora:
+        f.obst.remove(r)
+    txt_antes, f.textos = f.textos, []
+    n_o = len(f.obst)
+    sem_g = f.encaixar_grupos(primeiros)
+    novos = f.obst[n_o:]
+    f.obst += fora
+    f.textos = txt_antes + f.textos
+    mover_rotulos(f, comodos, novos)
+
+    # 3) bocas
+    print("  bocas por bola (limite 8): " + ", ".join(
+        f"{f.comodo_de(f._centro(b))}={bocas[id(b)]}" for b in f.blocos if id(b) in bocas))
+    estouro = sum(1 for n in bocas.values() if n > 8)
+
+    # 4) risquinhos: o resto (troncos menores, ramais, jardim), na melhor ordem
+    sem = sem_g + f.encaixar_grupos(grupos)
 
     # 5) FCA pelo traçado e bitola do eletroduto (caderno do Arthur)
     L = ["ELETRODUTOS — FCA pelo traçado e bitola do eletroduto (taxa de 40 %)", "",

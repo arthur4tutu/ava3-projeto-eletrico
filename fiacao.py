@@ -676,7 +676,63 @@ class Fiacao:
         return itens, largura, ret, rets
 
     def grupo(self, B, clusters, dentro_de=None, dono=None):
-        itens, largura, rel, rets = self._layout(clusters)
+        """Grupo de risquinhos numa fileira; 5+ circuitos sem lugar: em 2 fileiras (9+: até
+        4), de cima para baixo na ordem dos números, ligadas por um traço na ponta de onde sai o raminho."""
+        for nf in range(1, 1 + (4 if len(clusters) >= 9 else 2 if len(clusters) >= 5 else 1)):
+            por = -(-len(clusters) // nf)
+            if self._grupo(B, [clusters[k:k + por] for k in range(0, len(clusters), por)], dentro_de, dono):
+                if nf > 1 and not self.ensaio:
+                    print(f"  grupo em {nf} fileiras: {[c[0] for c in clusters]}")
+                return True
+        if not self.ensaio:
+            self.falhas += 1
+            print(f"  ! sem lugar livre para o grupo {[c[0] for c in clusters]}")
+        return False
+
+    @property
+    def grupos_ret(self):
+        """[(caixa do grupo, raminho)] dos grupos já postos."""
+        return self.__dict__.setdefault("_grupos_ret", [])
+
+    ensaio = False       # True = só procura o lugar, não desenha
+
+    def encaixar_grupos(self, grupos, tentativas=14):
+        """Desenha todos os grupos [(curva B, clusters)]. A ordem importa (quem vem antes
+        pega o lugar): ensaia sem desenhar, põe os que ficaram sem lugar na frente e repete;
+        no fim desenha com a melhor ordem. Devolve quantos ficaram sem lugar."""
+        def rodar(ordem):
+            n_o, n_t, n_g = len(self.obst), len(self.textos), len(self.grupos_ret)
+            falhos = [k for k in ordem if not self.grupo(grupos[k][0], grupos[k][1], dono=id(grupos[k][0]))]
+            if self.ensaio:
+                del self.obst[n_o:], self.textos[n_t:], self.grupos_ret[n_g:]
+            return falhos
+        ordem, vistas, melhor = list(range(len(grupos))), set(), None
+        self.ensaio = True
+        for _ in range(tentativas):
+            if tuple(ordem) in vistas:
+                break
+            vistas.add(tuple(ordem))
+            falhos = rodar(ordem)
+            nota = (len(falhos), sum(len(grupos[k][1]) for k in falhos))
+            if melhor is None or nota < melhor[0]:
+                melhor = (nota, list(ordem))
+            if not falhos:
+                break
+            ordem = falhos + [k for k in ordem if k not in falhos]
+        self.ensaio = False
+        return len(rodar(melhor[1]))
+
+    def _grupo(self, B, fileiras, dentro_de=None, dono=None):
+        clusters = [c for fl in fileiras for c in fl]
+        partes = [self._layout(fl) for fl in fileiras]
+        largura = max(pt[1] for pt in partes)
+        passo_y = 2 * H_TICK + 3 + H_NUM + H_BIT + 2.5     # altura de uma fileira + folga
+        # a base do raminho é a da fileira de baixo (dy = 0); as outras ficam em cima
+        partes = [(it, (len(partes) - 1 - k) * passo_y, rl, rs)
+                  for k, (it, _, rl, rs) in enumerate(partes)]
+        rets = [(r[0], r[1] + dy, r[2], r[3] + dy) for _, dy, _, rs in partes for r in rs]
+        rel = (min(q[2][0] for q in partes), min(q[2][1] + q[1] for q in partes),
+               max(q[2][2] for q in partes), max(q[2][3] + q[1] for q in partes))
         # 1ª passada: os lugares de sempre; 2ª (só se a 1ª não achou): mais pontos ao longo da
         # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
@@ -699,9 +755,24 @@ class Fiacao:
                 for lado in (1, -1):        # base para a direita ou esquerda do ponto
                     yield cp[0] + sg * nx * dist, cp[1] + sg * ny * dist, lado, False
 
+        real = self.segs_curva.get(dono) or []
+
+        def na_curva(p):
+            """Ponto da curva REAL desenhada mais perto de p: o raminho encosta nela sem
+            passar (a curva calculada difere alguns milímetros da spline do AutoCAD)."""
+            melhor = (1.5, p)
+            for a, b in real:
+                L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+                if not L2:
+                    continue
+                u = max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2))
+                q_ = (a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]))
+                melhor = min(melhor, (math.dist(p, q_), q_))
+            return melhor[1]
+
         for inclinado, t, dist in ((i, t, dist) for i in (True, False) for ts, ds in passadas
                                    for t in ts for dist in ds):
-            cp = B(t)
+            cp = na_curva(B(t))
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))
             L = math.dist(p_, q) or 1
@@ -718,6 +789,11 @@ class Fiacao:
                             continue
                         lider = (cp, ponta)
                         if any(seg_no_ret(cp, ponta, o) for o, _ in self.textos):
+                            continue
+                        # nem corta outro GRUPO (a caixa inteira, não só os textos dele), e a
+                        # caixa deste não cai em cima do raminho de outro
+                        if any(seg_no_ret(cp, ponta, o) for o, _ in self.grupos_ret) or \
+                                any(seg_no_ret(a_, b_, ret) for _, (a_, b_) in self.grupos_ret):
                             continue
                         # nem passa por cima de símbolo (bolinha do interruptor, tomada, luz):
                         # o começo, encostado no próprio eletroduto, não conta
@@ -743,19 +819,22 @@ class Fiacao:
                             m0 = (cp[0] + 0.15 * (bx - cp[0]), cp[1] + 0.15 * (by - cp[1]))
                             if any(d_seg_seg(m0, ponta, p, q) < 1.0 for p, q in self.segs_curva[dono]):
                                 continue
-                        self._desenhar_grupo(itens, largura, ox, by, lider)
+                        for it, dy, _, _ in () if self.ensaio else partes:
+                            self._desenhar_grupo(it, largura, ox, by + dy, lider if dy == 0 else None)
+                        if len(partes) > 1 and not self.ensaio:
+                            self.d.line((bx, by), (bx, by + partes[0][1]), LAY).dxf.color = AMARELO
                         self.obst.append(ret)
+                        self.grupos_ret.append((ret, lider))
                         for r in rets:
                             self.textos.append(((ox + r[0], by + r[1], ox + r[2], by + r[3]), "grp"))
                         return True
-        self.falhas += 1
-        print(f"  ! sem lugar livre para o grupo {[c[0] for c in clusters]}")
         return False
 
     def _desenhar_grupo(self, itens, largura, ox, oy, lider):
         def ln(x1, y1, x2, y2):
             self.d.line((ox + x1, oy + y1), (ox + x2, oy + y2), LAY).dxf.color = AMARELO
-        self.d.line(lider[0], lider[1], LAY).dxf.color = AMARELO
+        if lider:
+            self.d.line(lider[0], lider[1], LAY).dxf.color = AMARELO
         ln(0, 0, largura, 0)
         for num, bitola, ticks, letra, xs in itens:
             for tk, x in zip(ticks, xs):

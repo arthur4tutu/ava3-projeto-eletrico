@@ -675,8 +675,7 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     Interruptores lado a lado na mesma porta (até 20 cm) também: um eletroduto só até ali.
   - TOMADA REPETIDA NA CABECEIRA (Arthur, 12/12/2026, foto do quarto com "5 5" e 3 eletrodutos):
     a tomada do lado da cama e a tomada com interruptor da cabeceira caíam no MESMO ponto. Lado
-    da cama que já tem a TM-IT1P não ganha outra tomada. (Quarto 2 do AVA3 passa a avisar
-    "1 sem lugar livre": a NBR pede 3 TUGs e cabem 2 — decidir com o Arthur.)
+    da cama que já tem a TM-IT1P não ganha outra tomada.
   - TOMADAS VIZINHAS NA MESMA PAREDE (< 60 cm, mesmo cômodo): a mais longe da luminária sai da
     mais perto (um eletroduto só da luminária até ali). A ligação curta vai de "ombro" a "ombro"
     do triângulo (canto da base, quase ao longo da parede) e, até 45 cm, não repete o grupo de
@@ -698,9 +697,27 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     largura real da ROMANS. Grupo de risquinhos usa a mesma largura real.
   - Raminho do grupo não passa por cima de símbolo (bolinha do interruptor, tomada, luz).
   - Mesmo resultado a cada rodada (a ordem das caixas é pela posição, não pela memória).
-  - Grupo GRANDE (8+ circuitos) sem lugar a até 80 cm: última tentativa até 1,30 m no mesmo
-    cômodo. AVA3: o grupo do tronco circulação -> banho (10 circuitos, 1,86 m) e o do chuveiro
-    do banho (11) continuam sem lugar — circulação de 3 m² e banho pequeno: decidir com o Arthur.
+  - GRUPOS DE RISQUINHOS, ORDEM (22/12/2026): os de 5+ circuitos e os de eletroduto curto
+    (< 90 cm) escolhem o lugar ANTES dos nomes e etiquetas; o programa ensaia várias ordens e
+    desenha a melhor. Grupo de 5+ que não cabe numa fileira vai em 2 (9+: até 4), ligadas na
+    ponta do raminho. Raminho não corta outro grupo e encosta na curva REAL (sem passar).
+  - ETIQUETA PERTO DO DONO: depois de tudo no lugar, cada nº/letra/potência que foi para longe
+    volta para o lugar livre mais perto do seu símbolo.
+  - BANHEIRO É FIM DE LINHA: a rota de outro cômodo não passa pela luminária do banheiro (a
+    cozinha do AVA3 ia pelo banho: 10 circuitos no trecho; agora CIRC. -> BANHO 5 e
+    CIRC. -> COZINHA 5).
+  - CÔMODO DO QD: tomada fica a mais de 1 m da passagem para a circulação (por ali entra o
+    tronco mais cheio), se houver outra parede.
+  - QD COSTAS COM QUARTO: atrás do QD deve haver cama/móvel, não parede livre de quarto (ali é
+    lugar de tomada). AVA3: o QD desceu 35 cm.
+  - QUARTO CHEIO, 1º recurso: TOMADA MÉDIA na parede livre mais longe das outras tomadas (entre
+    a porta aberta e a cama, como o Arthur fez no Quarto 2 do AVA3). Só depois a tomada no
+    interruptor da porta e a média ao lado da cama. Quarto 2 do AVA3: 3 TUGs, como a NBR pede.
+  - INTERRUPTOR NUNCA DENTRO DO ARMÁRIO: o vão entre o armário e a parede atrás dele também é
+    proibido (o 2f do Quarto 2 estava lá). Pedacinho de parede de 14 cm+ entre o batente e o
+    armário serve.
+  - AVA3 (22/12/2026): 0 conflitos, 0 grupos sem lugar, 27.510 W (A 8940 / B 9445 / C 9125),
+    rodada de ~3,5 min.
   - SEMPRE rodar o eletrodutos.py com a mesma --janela do pontos (sem ela o importar lê a prancha
     inteira e a GARAGEM vira um polígono do tamanho da casa).
 - PORTA PARA ÁREA SEM TETO = THREE-WAY (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
@@ -719,9 +736,6 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     bitola sobe sozinha (só até 10 mm², a tabela daqui) — aí o quadro/memorial têm de ser refeitos.
   - Eletroduto de cada trecho do tronco pela taxa de 40 % (tabela do caderno).
   - Rótulos de ponto (e nomes de cômodo) cortados por eletroduto andam para o lugar livre mais perto.
-  - AVA3 (teste): 9 troncos, 49 ramais, 11 tracejados; FCA 0,54–0,80; 2 iluminações subiram para
-    2,5 mm²; nenhuma bola acima de 8 bocas. Ainda sobram 16 conflitos (eletroduto x eletroduto,
-    eletroduto x porta, rótulos de TUE/jardim) — próxima rodada.
 - POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
   que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
   - Achar o centro de cargas: média das posições de todos os pontos ponderada pela

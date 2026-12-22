@@ -15,9 +15,9 @@ Uso:
     py pontos_na_planta.py planta.dxf
     py pontos_na_planta.py planta.dxf --janela X1 Y1 X2 Y2
 """
+import os
 import argparse
 import math
-import os
 
 import ezdxf
 from shapely.geometry import LineString, Point
@@ -533,6 +533,19 @@ def cabeceira(g, ents, tinta, tinta_janelas, assentar, m):
     return None, None
 
 
+def canto_morto(g, moveis, m):
+    """Partes do cômodo aonde ninguém chega: vão entre o armário e a parede atrás dele
+    (menos de 16 cm). Interruptor ali fica DENTRO do armário (erro do Quarto 2, 22/12/2026)."""
+    if moveis is None or moveis.is_empty:
+        return Polygon()
+    f = 0.08 * m
+    livre = g.difference(moveis.buffer(f, join_style=2))
+    if livre.is_empty:
+        return Polygon()
+    maior = max(getattr(livre, "geoms", [livre]), key=lambda q: q.area)
+    return g.difference(maior.buffer(f * 1.05, join_style=2))
+
+
 def assentador(linhas, portas, g, raio, m, segs=(), moveis=None):
     """Encosta o interruptor na FACE da parede (o círculo fica todo fora da parede e
     toca a face) e recusa o lugar se o círculo tocar outra parede ou cair no giro da
@@ -655,7 +668,9 @@ def main():
     segs_parede = _segmentos_retos(paredes)
     moveis = linhas_de_movel(doc)
     moveis_u = pegadas_de_movel(moveis, m)
-    moveis_tudo = unary_union([moveis_u] + moveis) if moveis else moveis_u
+    # linhas soltas dos móveis viram área fina: coleção só de polígonos (linha + polígono
+    # misturados quebram as contas de sobreposição)
+    moveis_tudo = unary_union([moveis_u] + [l_.buffer(0.001 * m) for l_ in moveis]) if moveis else moveis_u
     linhas_parede = unary_union([LineString(pp) for pp in paredes if pp[0] != pp[1]])
     tinta_janelas = unary_union([LineString(j) for j in janelas if j[0] != j[1]] or [Point(0, 0)])
     esc = m / 100.0      # desenho em cm -> 1; em m -> 0,01; em mm -> 10
@@ -928,6 +943,7 @@ def main():
         if bloco != "ADCE_INTP1":
             reserva = []
         fila = list(escolha)
+        moveis_int = unary_union([moveis_tudo, canto_morto(g, moveis_u, m)])
         while fila:
             vao, Q, viz, tipo = fila.pop(0)
             direcao = None
@@ -940,9 +956,35 @@ def main():
                 if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
                     nx_, ny_ = -nx_, -ny_
                 direcao = (nx_, ny_)
-            ass = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_tudo)
+            ass = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, moveis_int)
             lugar = lugar_interruptor(g, vao, Q, tinta, m, direcao, ass,
                                       raio_max=1.20 if direcao else 0.60)
+            if lugar is None and tipo == "porta" and not reserva:
+                # pedacinho de parede (≥ 14 cm) entre o batente e o armário, na linha da porta:
+                # serve, como no Quarto 2 do AVA3 do Arthur (o leitor da planta descarta linha
+                # de parede tão curta, então aqui ela é lida direto do desenho)
+                curtas = [((e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y))
+                          for e in ms.query("LINE")
+                          if any(k in ip.sem_acento(e.dxf.layer).upper() for k in ("PAREDE", "WALL", "ALVENARIA"))
+                          and 0.14 * m <= math.dist(e.dxf.start, e.dxf.end) < 0.40 * m
+                          and Point(e.dxf.start.x, e.dxf.start.y).distance(Point(Q)) < 0.6 * m]
+                (vx1, vy1), (vx2, vy2) = vao.coords[0], vao.coords[-1]
+                for (x1_, y1_), (x2_, y2_) in curtas:
+                    L_ = math.hypot(x2_ - x1_, y2_ - y1_)
+                    seno = abs((vx2 - vx1) * (y2_ - y1_) - (vy2 - vy1) * (x2_ - x1_)) / (vao.length * L_)
+                    perto_q = min(math.dist(Q, (x1_, y1_)), math.dist(Q, (x2_, y2_)))
+                    if seno > 0.1 or perto_q > 0.10 * m or L_ < 2 * raio_int + 0.03 * m:
+                        continue
+                    mx_, my_ = (x1_ + x2_) / 2, (y1_ + y2_) / 2
+                    nx_, ny_ = -(y2_ - y1_) / L_, (x2_ - x1_) / L_
+                    if (g.centroid.x - mx_) * nx_ + (g.centroid.y - my_) * ny_ < 0:
+                        nx_, ny_ = -nx_, -ny_
+                    cc_ = Point(mx_ + nx_ * raio_int, my_ + ny_ * raio_int)
+                    if (g.contains(cc_) and cc_.distance(moveis_tudo) > raio_int
+                            and not cc_.buffer(raio_int * 0.98).intersects(linhas_parede)
+                            and not any(no_giro(pt, cc_, raio_int, m) for pt in portas)):
+                        lugar = ((mx_, my_), (nx_, ny_))
+                        break
             if lugar is None and direcao is None:
                 # a parede depois do batente vira (não continua na linha do vão): usa a
                 # parede mais perto do trinco, fora do giro da porta
@@ -1032,6 +1074,15 @@ def main():
         trechos = trechos_livres(g, tinta, portas, m,
                                  ints_aqui + [tuple(borda.interpolate(sb).coords[0]) for sb in posicoes_cama],
                                  moveis_u)
+        if qd is not None and g.buffer(0.05 * m).contains(Point(qd)):
+            # cômodo do QD: a parede junto da passagem para a circulação fica sem tomada —
+            # por ali entra o tronco mais cheio e o grupo de risquinhos dele
+            pass_ = [v for v, _, vz, tp in entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
+                     if tp != "porta" and any(k in ip.sem_acento(vz or "") for k in QD_COMUM)]
+            longe = [(a_, b_) for a_, b_ in trechos
+                     if all(borda.interpolate((a_ + b_) / 2).distance(v) > 1.0 * m for v in pass_)]
+            if sum(b_ - a_ for a_, b_ in longe) >= 0.35 * m * len(pv["tugs"]):
+                trechos = longe
         if sum(b - a for a, b in trechos) < 0.2 * m * (len(pv["tugs"]) - len(posicoes_cama)):
             # cômodo cheio de móveis: aceita a tomada logo abaixo/ao lado do interruptor
             # (caixa 4x2 vizinha) e encostada no móvel, mas nunca atrás dele
@@ -1070,6 +1121,51 @@ def main():
             n_tom += 1
             figura.append(("T", px, py, nx, ny, f"{w}w"))
         falt = len(pv["tugs"]) - len(posicoes)
+        if falt > 0 and any(k in nome_s for k in QUARTOS):
+            # 1º: TOMADA MÉDIA em qualquer parede livre do quarto (ex.: entre a
+            # porta aberta e a cama, como o Arthur fez no Quarto 2 do AVA3), a mais longe
+            # possível das outras tomadas; nunca em cima de cama, armário, porta ou janela
+            _dentro = g.buffer(0.04 * m)
+            ocupados = [Point(f[1], f[2]) for f in figura if f[0] in ("S", "T")
+                        and _dentro.contains(Point(f[1], f[2]))]
+            morto = canto_morto(g, moveis_u, m)
+            while falt > 0:
+                melhor_t = None
+                nb = max(2, int(g.exterior.length / (0.02 * m)))
+                for k_ in range(nb):
+                    (px, py), (nx, ny) = ponto_e_direcao(g, k_ * g.exterior.length / nb, m)
+                    q = Point(px, py)
+                    if q.distance(tinta) > 0.04 * m or q.distance(tinta_janelas) < 0.25 * m:
+                        continue
+                    d_oc = min([q.distance(o) for o in ocupados] or [9 * m])
+                    if d_oc < 0.30 * m or (melhor_t and d_oc <= melhor_t[0]):
+                        continue
+                    faixa = LineString([(px + nx * 0.02 * m, py + ny * 0.02 * m),
+                                        (px + nx * 0.28 * m, py + ny * 0.28 * m)]).buffer(0.085 * m, cap_style=2)
+                    if faixa.intersects(moveis_tudo) or faixa.intersects(linhas_parede) or \
+                            faixa.intersection(morto).area > 0.15 * faixa.area or \
+                            any(faixa.distance(LineString([pt["dobradica"], pt.get("aberta", pt["ponta"])]))
+                                < 0.02 * m or no_giro(pt, Point(px + nx * 0.15 * m, py + ny * 0.15 * m), 0.02 * m, m)
+                                for pt in portas):
+                        continue
+                    melhor_t = (d_oc, px, py, nx, ny)
+                if melhor_t is None:
+                    break
+                _, px, py, nx, ny = melhor_t
+                w_m = pv["tugs"][len(posicoes)]
+                _r = ms.add_blockref("ADCE_TM_2P", (px, py), dxfattribs={
+                    "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                    "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+                marca(_r, tipo="tug", comodo=c["nome_final"], W=w_m, media=True)
+                dt = 0.278 * ESC_TOMADA_CM * esc + 6 * esc
+                POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w_m}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                    "layer": LAYER_TEXTO}).set_placement(
+                    (px + nx * dt, py + ny * dt), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
+                n_tom += 1
+                figura.append(("T", px, py, nx, ny, f"{w_m}w"))
+                ocupados.append(Point(px, py))
+                posicoes = posicoes + [None]
+                falt -= 1
         if falt > 0 and any(k in nome_s for k in QUARTOS):
             # quarto sem parede livre (decisão do Arthur): a tomada que falta vira tomada
             # com interruptor paralelo no interruptor da PORTA (ADCE_TM-IT1P)
@@ -1526,6 +1622,8 @@ def quadro_distribuicao(pesos, comodos, portas, tinta, tinta_janelas, moveis_tud
     banh = unary_union([c["geo_final"] for c in comodos if c.get("geo_final") is not None
                         and any(k in ip.sem_acento(c["nome_final"] or "") for k in BANHEIROS)]
                        or [Point(0, 0).buffer(0)])
+    quartos = [c["geo_final"] for c in comodos if c.get("geo_final") is not None
+               and any(k in ip.sem_acento(c["nome_final"] or "").upper() for k in ("QUARTO", "SUITE", "DORM"))]
     melhor = None
     for c in comodos:
         g = c.get("geo_final")
@@ -1555,6 +1653,14 @@ def quadro_distribuicao(pesos, comodos, portas, tinta, tinta_janelas, moveis_tud
             if any(no_giro(pt, Point(px + nx * 0.08 * m, py + ny * 0.08 * m), 0.25 * m, m) for pt in portas):
                 continue
             nota = q.distance(centro) / m + pen
+            # COSTAS DO QD NUM QUARTO (22/12/2026): se atrás do QD há parede LIVRE de quarto
+            # (sem cama), ali é lugar de tomada — o QD anda para onde atrás há cama/móvel
+            for gq in quartos:
+                costas = LineString([(px - nx * 0.30 * m - ux * 0.32 * m, py - ny * 0.30 * m - uy * 0.32 * m),
+                                     (px - nx * 0.30 * m + ux * 0.32 * m, py - ny * 0.30 * m + uy * 0.32 * m)])
+                if costas.intersection(gq).difference(moveis_tudo).length > 0.05 * m:
+                    nota += 1.0
+                    break
             if melhor is None or nota < melhor[0]:
                 melhor = (nota, c["nome_final"], px, py, nx, ny)
     if melhor is None:

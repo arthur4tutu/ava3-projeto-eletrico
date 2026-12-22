@@ -89,9 +89,11 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 - Não fazer merge: o Arthur faz. Commits com o nome dele (arthur4tutu).
 - Conferir tudo visualmente (zoom no PNG) antes de entregar; precisão milimétrica.
 
-## Etapa 6 — eletrodutos (11/12/2026, 1ª versão, aguardando o Arthur)
-- `eletrodutos.py`: tronco azul por setores a partir do QD, ramais amarelos, jardim tracejado,
-  risquinhos, FCA pelo traçado com subida automática de bitola, eletroduto pela taxa de 40 %.
-- Pendências: 16 conflitos de traçado no AVA3; refazer quadro/memorial com as bitolas novas;
-  CP 70x70 na divisa do jardim; conferir com o Arthur se aceita subir a bitola da iluminação
-  (FCA pelo traçado) ou prefere outra divisão dos troncos.
+## Etapa 6 — eletrodutos (22/12/2026: sem conflitos no AVA3, aguardando o Arthur aprovar)
+- 3 rotas do QD por grupo de cômodos (íntimo, molhado, social); FCA fixo do projeto (0,70;
+  0,60 banheiro/chuveiro); eletroduto pela taxa de 40 %; jardim sai do interruptor k,l,m.
+- Banheiro é fim de linha; grupos grandes escolhem o lugar primeiro; etiquetas perto do dono.
+- AVA3: 0 conflitos, 0 grupos sem lugar, 17 circuitos, 27.510 W (A 8940 / B 9445 / C 9125).
+- Falta: CP 70x70 na divisa do jardim. Próxima etapa: entrada EDP, espinha de peixe,
+  unifilar/trifilar, legenda, carimbo, prancha A1.
+- Aberto: `projeto_eletrico.py` (casa de teste antiga) para num rótulo "AR 12000 BTU".

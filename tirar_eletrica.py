@@ -11,7 +11,9 @@ import sys
 import ezdxf
 
 LAYERS = {"ELETRODUTOS", "PONTOS EXTERNOS", "ELTEX00", "ELTEX01", "PONTOS ELÉTRICOS", "ELAUX00",
-          "ELAUX01", "ELAUX02", "SIMBOLO ELETRICO", "SIMBOLOS ELÉTRICOS", "ELETRICA"}
+          "ELAUX01", "ELAUX02", "SIMBOLO ELETRICO", "SIMBOLOS ELÉTRICOS", "ELETRICA",
+          # diagramas (unifilar, trifilar), títulos deles e legenda do Arthur
+          "02", "ETRIBNT", "ELTRIDIS", "ELTRIBAR", "CARLING", "LEGENDA", "None", "Iluminação"}
 
 if __name__ == "__main__":
     if len(sys.argv) != 3:

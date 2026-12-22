@@ -736,6 +736,27 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     bitola sobe sozinha (só até 10 mm², a tabela daqui) — aí o quadro/memorial têm de ser refeitos.
   - Eletroduto de cada trecho do tronco pela taxa de 40 % (tabela do caderno).
   - Rótulos de ponto (e nomes de cômodo) cortados por eletroduto andam para o lugar livre mais perto.
+  - CP 70x70 NA DIVISA DO JARDIM (22/12/2026): o tracejado sai das costas do interruptor k,l,m,
+    atravessa a parede RETO, entra na CP (bloco dele, esc. 32,4, layer PONTOS EXTERNOS) e dela
+    segue para o jardim. A caixa fica do lado de fora, junto da parede, a 1 cm ou mais do batente
+    da porta. O trecho interruptor-CP não repete o grupo de risquinhos. Etapa 6 liberada pelo
+    Arthur em 22/12/2026 ("pode prosseguir").
+- Etapa 7 (entrada.py, 22/12/2026): lê o _eletrodutos.dxf e grava _entrada.dxf/.txt +
+  _unifilar.png e _trifilar.png. Desenhos embaixo do quadro de cargas, nas medidas do AVA3 dele.
+  - ENTRADA: categoria pela carga instalada (tabela EDP daqui), sem demanda; memorial escrito
+    no desenho. Só salva se I_P < I_D < I_C do alimentador fechar. U e D (mono/bifásico): PARA e
+    avisa, porque os diagramas são só do trifásico. AVA3: 27.510 W = T2, 72,20 < 80 < 83,66,
+    4x#25t(16), eletroduto do alimentador 1 1/4" pela taxa de 40 % (o AVA3 dele tinha 3").
+  - UNIFILAR: padrão EDP (kWh + 80 A + terra cobre nu), alimentador, geral, DR e 1 ramo por
+    circuito ("01-ILUMINAÇÃO 880W", fase em cima, 1 ou 2 traços = nº de polos).
+  - TRIFILAR = ESPINHA DE PEIXE: costelas na sequência A, B, C; 220 V ocupa duas vizinhas (A-B,
+    B-C ou C-A) com um disjuntor só e o laço em U; menor nº de costelas; 9 reservas embaixo.
+    Confere que todo circuito aparece 1 vez, na fase do quadro.
+  - DR/geral "80A-30mA/ DISJUNTOR 80A - 10KA" e "380V-4P": copiados do AVA3_revisado.
+  - Quadro de cargas: a linha TOTAL mostra o disjuntor geral. Nº da folha nos títulos = "?/?"
+    até montar a prancha.
+  - Falta: comprimento medidor-QD (queda de tensão do alimentador) e lugar do medidor na planta.
+  - tirar_eletrica.py apaga também os diagramas e a legenda antigos.
 - POSIÇÃO DO QD (Arthur, 11/12/2026: "gosto de colocar no meio da casa ... numa parede
   que não conflita com nada"; é também a forma profissional = CENTRO DE CARGAS):
   - Achar o centro de cargas: média das posições de todos os pontos ponderada pela

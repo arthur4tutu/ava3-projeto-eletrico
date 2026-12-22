@@ -25,6 +25,7 @@ from itertools import combinations
 
 import ezdxf
 from shapely.geometry import LineString, Point
+from shapely.geometry import box as sbox
 from shapely.ops import unary_union
 
 import fiacao as fz
@@ -40,6 +41,7 @@ FCT = 0.94
 AREA_CABO = {1.5: 6.60, 2.5: 9.62, 4.0: 12.56, 6.0: 16.61, 10.0: 27.33, 16.0: 44.16, 25.0: 58.06}
 ELETRODUTO = [('1/2"', 84.45), ('3/4"', 142.46), ('1"', 230.60), ('1 1/4"', 391.27),
               ('1 1/2"', 507.49), ('2"', 803.95)]
+CP, ESC_CP_CM = "ADCE_CP-ALV-70x70", 32.4      # caixa de passagem no piso (escala do AVA3)
 JARDIM_SUB = {"arandela": "ARANDELA_EXT", "balizador": "BALIZADOR_PISO", "espeto": "ESPETO_JARDIM"}
 
 
@@ -1229,6 +1231,58 @@ def main():
             d = math.dist(p["p"], q) or 1
             return ((p["p"][0] + (q[0] - p["p"][0]) / d * r, p["p"][1] + (q[1] - p["p"][1]) / d * r),
                     ((q[0] - p["p"][0]) / d, (q[1] - p["p"][1]) / d))
+        def tracejado(e0, e3, nota_j):
+            """desenha o eletroduto enterrado (spline tracejada) e guarda como obstáculo"""
+            g = min((f.curva(e0, e3, fm) for fm in [(0.30, 0.30)] + f.FORMAS), key=nota_j)
+            t0, t1 = _unit(g["t0"]), _unit(g["t1"])
+            fit = [(p[0], p[1], 0.0) for p in g["fit"]]
+            sp = doc.modelspace().add_spline(dxfattribs={"layer": fz.LAY, "color": AMARELO,
+                                                         "linetype": "DASHED", "ltscale": 1.0})
+            sp.apply_construction_tool(fz.fit_points_to_cad_cv(fit, tangents=[t0, t1]))
+            sp.fit_points = fit
+            sp.dxf.start_tangent, sp.dxf.end_tangent = t0, t1
+            real = [(v.x, v.y) for v in sp.construction_tool().flattening(0.2)]
+            f.segs += list(zip(real, real[1:]))
+            f.segs_curva[id(g["B"])] = list(zip(real, real[1:]))
+            return g
+
+        def por_cp(e0):
+            """CP 70x70 de alvenaria no piso, na divisa casa/jardim (padrão do AVA3): encostada
+            na face de fora da parede, na direção em que o eletroduto sai das costas do
+            interruptor. Devolve a caixa (x0, y0, x1, y1), ou None se não couber."""
+            if area_j is None or CP not in doc.blocks:
+                return None
+            esc_cp = ESC_CP_CM
+            jd = next(g for n, g in comodos if g.buffer(5).contains(Point(jardim[0]["p"])))
+            (px, py), (dx, dy) = e0
+            lado = 0.70 * esc_cp
+            # anda até a caixa caber toda no jardim; se encostar no batente/folha de uma porta,
+            # escorrega ao longo da parede (o eletroduto continua entrando reto pela lateral)
+            desliza = [v * s_ for v in (0, 1, 2, 3, 4, 5, 6, 7, 8) for s_ in ((1, -1) if v else (1,))]
+            for v, k in ((v, k) for v in desliza for k in range(0, 121)):
+                d = lado / 2 + k * 0.5
+                c = (px + dx * d - dy * v, py + dy * d + dx * v)
+                cx = (c[0] - lado / 2, c[1] - lado / 2, c[0] + lado / 2, c[1] + lado / 2)
+                if not jd.buffer(0.3).contains(sbox(*cx)):
+                    continue
+                if any(sobrepoe(cx, b["ret"], 1) for b in f.blocos) or \
+                        any(sobrepoe(cx, r, 0) for r in f.reservas) or \
+                        any(LineString(pts_).distance(sbox(*cx)) < 1.0 for _, pts_ in f.portas_pts):
+                    continue
+                # o desenho do bloco não é centrado na inserção (x -0,339..0,361; y -0,365..0,335)
+                e = doc.modelspace().add_blockref(
+                    CP, (c[0] - 0.011 * esc_cp, c[1] + 0.015 * esc_cp),
+                    dxfattribs={"layer": "PONTOS EXTERNOS", "xscale": esc_cp, "yscale": esc_cp,
+                                "zscale": esc_cp})
+                e.set_xdata(APP, [(1000, json.dumps({"tipo": "cp", "comodo": jardim[0]["comodo"]},
+                                                    ensure_ascii=False))])
+                info = dict(info_bloco(doc, e), ret=cx, e=e)
+                f.blocos.append(info)
+                f.obst.append(cx)
+                return cx
+            return None
+
+        cp = None
         for i, j in arestas_j:
             if i == "hub":
                 ps = f._portas(hub_j)
@@ -1246,6 +1300,20 @@ def main():
                     e0 = ((pp[0] - dd[0] * 2 * r_sw, pp[1] - dd[1] * 2 * r_sw), (-dd[0], -dd[1]))
                 else:
                     e0 = min(livres, key=lambda pd: math.dist(pd[0], jp[j]["p"]))
+                cp = por_cp(e0) if b_sw is not None else None
+                if cp:
+                    # interruptor -> (atravessa a parede, reto) -> CP -> jardim. O trecho curto
+                    # leva os mesmos circuitos do trecho seguinte: não repete o grupo
+                    meio = ((cp[0] + cp[2]) / 2, (cp[1] + cp[3]) / 2)
+                    r_cp = (cp[2] - cp[0]) / 2
+                    lados = [((meio[0] + ux * r_cp, meio[1] + uy * r_cp), (ux, uy))
+                             for ux, uy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
+                    ent = min(lados, key=lambda l_: math.dist(l_[0], e0[0]))
+                    (ux, uy) = ent[1]                 # entra reto, na linha do interruptor
+                    tracejado(e0, ((ent[0][0] if ux else e0[0][0], ent[0][1] if uy else e0[0][1]),
+                                   ent[1]), lambda g: 0)
+                    saidas = [l_ for l_ in lados if l_ is not ent]
+                    e0 = min(saidas, key=lambda l_: math.dist(l_[0], jp[j]["p"]))
                 e3 = borda(jp[j], e0[0])
             else:
                 e0 = borda(jp[i], jp[j]["p"])
@@ -1265,17 +1333,7 @@ def main():
                 if any(d_poli(cv, pts) < 1.0 for _, pts in f.portas_pts):
                     n += 8
                 return n
-            g = min((f.curva(e0, e3, fm) for fm in [(0.30, 0.30)] + f.FORMAS), key=nota_j)
-            t0, t1 = _unit(g["t0"]), _unit(g["t1"])
-            fit = [(p[0], p[1], 0.0) for p in g["fit"]]
-            sp = doc.modelspace().add_spline(dxfattribs={"layer": fz.LAY, "color": AMARELO,
-                                                         "linetype": "DASHED", "ltscale": 1.0})
-            sp.apply_construction_tool(fz.fit_points_to_cad_cv(fit, tangents=[t0, t1]))
-            sp.fit_points = fit
-            sp.dxf.start_tangent, sp.dxf.end_tangent = t0, t1
-            real = [(v.x, v.y) for v in sp.construction_tool().flattening(0.2)]
-            f.segs += list(zip(real, real[1:]))
-            f.segs_curva[id(g["B"])] = list(zip(real, real[1:]))
+            g = tracejado(e0, e3, nota_j)
             lets = sorted(x for x in letras_abaixo(j) if x)
             tracejados.append((g["B"], jardim[0]["circ"], lets))
 

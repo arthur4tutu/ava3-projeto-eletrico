@@ -28,7 +28,7 @@ import importar_planta as ip
 REF_AVA3 = os.path.join(os.path.dirname(os.path.abspath(__file__)), "referencia",
                         "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
 BLOCOS = ["ADCE_LINCT", "ADCE_TB_2P", "ADCE_INTS1", "ADCE_TM-IT1", "ADCE_TM_2P", "ADCE_TA_2PT",
-          "Adce_QDG-E"]
+          "Adce_QDG-E", "ADCE_CP-ALV-70x70"]
 ESC_QD_CM = 54
 ESC_LUZ_CM = 71.144          # escalas do AVA3 (desenho em cm)
 ESC_TOMADA_CM = 81

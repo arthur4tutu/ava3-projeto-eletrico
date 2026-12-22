@@ -89,11 +89,16 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 - Não fazer merge: o Arthur faz. Commits com o nome dele (arthur4tutu).
 - Conferir tudo visualmente (zoom no PNG) antes de entregar; precisão milimétrica.
 
-## Etapa 6 — eletrodutos (22/12/2026: sem conflitos no AVA3, aguardando o Arthur aprovar)
+## Etapa 6 — eletrodutos (22/12/2026: sem conflitos no AVA3, liberada pelo Arthur)
 - 3 rotas do QD por grupo de cômodos (íntimo, molhado, social); FCA fixo do projeto (0,70;
   0,60 banheiro/chuveiro); eletroduto pela taxa de 40 %; jardim sai do interruptor k,l,m.
 - Banheiro é fim de linha; grupos grandes escolhem o lugar primeiro; etiquetas perto do dono.
 - AVA3: 0 conflitos, 0 grupos sem lugar, 17 circuitos, 27.510 W (A 8940 / B 9445 / C 9125).
-- Falta: CP 70x70 na divisa do jardim. Próxima etapa: entrada EDP, espinha de peixe,
-  unifilar/trifilar, legenda, carimbo, prancha A1.
+- CP 70x70 na divisa do jardim: feita.
+
+## Etapa 7 — entrada EDP, unifilar e trifilar com espinha de peixe (`entrada.py`, 22/12/2026)
+- `python3 entrada.py saida/<nome>_eletrodutos.dxf` -> _entrada.dxf/.txt, _unifilar.png, _trifilar.png
+- AVA3: T2, 72,20 < 80 < 83,66 A, 4x#25t(16) ø1 1/4"; 17 circuitos em 12 costelas + 9 reservas.
+- Aguardando o Arthur aprovar. Falta: comprimento medidor-QD e lugar do medidor na planta.
+- Próxima: legenda, carimbo, prancha A1 e PDF. Depois, o condomínio.
 - Aberto: `projeto_eletrico.py` (casa de teste antiga) para num rótulo "AR 12000 BTU".

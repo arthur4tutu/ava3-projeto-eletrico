@@ -357,7 +357,17 @@ def quadro(doc, circuitos, carga, m, origem):
                        f"{c['fca']:.2f}".replace(".", ","), f"{c['Ic']:.2f}".replace(".", ","),
                        f"{c['Id']} A {c['curva']}", fa["A"], fa["B"], fa["C"]])
     total = sum(c["W"] for c in circuitos)
-    linhas.append(["", "TOTAL", "", str(total), "", "", "", "", "",
+    # disjuntor geral (entrada EDP), na linha do total
+    try:
+        from entrada import entrada
+        ge = entrada(total)
+        g = [f"TOTAL / DISJUNTOR GERAL (EDP {ge['cat']})", "220 V 3F", f"{ge['Ip']:.2f}".replace(".", ","),
+             str(ge["fio"]), "1,00", f"{ge['Ic']:.2f}".replace(".", ",") if ge["Ic"] else "?????",
+             f"{ge['Id']} A"]
+    except SystemExit as ex:
+        print(f"  ! disjuntor geral fora do quadro: {ex}")
+        g = ["TOTAL", "", "", "", "", "", ""]
+    linhas.append(["", g[0], g[1], str(total), *g[2:],
                    str(carga["A"]), str(carga["B"]), str(carga["C"])])
     ms.add_text("QUADRO DE CARGAS", height=14 * esc, dxfattribs={"layer": LAYER_QUADRO}) \
         .set_placement((x0, y0 + 10 * esc), align=AL.BOTTOM_LEFT)

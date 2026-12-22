@@ -597,7 +597,10 @@ def _dividir(p, nomes, escrita=None, m=1.0, quinas=None):
     lado1, lado2 = faz(_pela_parede(corte, eixo, a, b, quinas, limites, m))
     out = []
     for lado, g in ((lado1, g1), (lado2, g2)):
+        # tira a tirinha de milímetros que sobra ao longo da parede alinhada com o corte
         parte = p.intersection(lado)
+        limpa = parte.buffer(-0.02 * m, join_style=2).buffer(0.02 * m, join_style=2)
+        parte = limpa if not limpa.is_empty else parte
         if parte.geom_type != "Polygon":
             parte = max(getattr(parte, "geoms", [parte]), key=lambda q: q.area)
         out += _dividir(parte, g, escrita, m, quinas)

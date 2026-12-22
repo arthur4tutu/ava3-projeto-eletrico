@@ -28,7 +28,7 @@ import sys
 import unicodedata
 
 import ezdxf
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 # palavras que identificam cada coisa no nome da layer (sem acento, maiúsculo)
@@ -41,6 +41,9 @@ CHAVES_NAO_PAREDE = ("MOVE", "MOBIL", "FURN", "SOFA", "ELETRODOM", "SANIT", "LOU
                      "PAISAG", "TELHADO", "COTA", "DIM", "HATCH", "VEGET", "PISO",
                      "ELETRODUTO", "TUBULACAO", "ELTEX", "ELAUX", "LEGENDA", "CARIMBO",
                      "MOLDURA", "QUADRO")
+# contorno fechado de varanda/calçada/deck: dá a forma certa da área aberta que tem nome
+CHAVES_PISO_EXTERNO = ("PAVE", "PORCH", "DECK", "PATIO", "VARANDA", "CALCADA")
+PISOS = []   # contornos lidos (preenchido pelo ler)
 CHAVES_TEXTO = ("TEXTO", "TEXT", "NOME", "AMBIENTE", "A-ANNO", "ROOM")
 
 # nomes de cômodo conhecidos (para separar o nome do cômodo de outros textos)
@@ -52,6 +55,27 @@ COMODOS_CONHECIDOS = (
     "GOURMET", "LAZER", "ESCADA", "TERRACO", "ENTRADA", "VESTIBULO",
 )
 
+# planta com nomes em inglês (a 1ª expressão que combinar vale): nome em português
+TRADUCAO = (
+    (r"(PRIMARY|MASTER|EN-?SUITE).*BATH|ENSUITE", "BANHEIRO SUÍTE"),
+    (r"HALF BATH|POWDER", "LAVABO"),
+    (r"BATH|RESTROOM|TOILET", "BANHEIRO"),
+    (r"(PRIMARY|MASTER) (BED|SUITE)", "SUÍTE"),
+    (r"HALLWAY|CORRIDOR|BEDROOM HALL", "CORREDOR"),
+    (r"BED ?ROOM *(\d*)", "QUARTO"),
+    (r"CLOSET|WARDROBE", "CLOSET"),
+    (r"FOYER|ENTRY|ENTRANCE", "HALL DE ENTRADA"),
+    (r"LIVING|FAMILY ROOM|GREAT ROOM", "SALA DE ESTAR"),
+    (r"DINING", "SALA DE JANTAR"),
+    (r"KITCHEN", "COZINHA"),
+    (r"LAUNDRY|UTILITY|MUD ?ROOM", "LAVANDERIA"),
+    (r"GARAGE\b|CARPORT", "GARAGEM"),
+    (r"PORCH|VERANDA|BALCONY|PATIO|DECK", "VARANDA"),
+    (r"PANTRY", "DESPENSA"),
+    (r"OFFICE|STUDY", "ESCRITÓRIO"),
+    (r"BACKYARD|GARDEN|YARD", "JARDIM"),
+)
+
 ABERTURA_SEM_PORTA_MAX = 3.50   # m: vão sem porta até isso pode virar divisa (só entre nomes diferentes)
 ABERTURA_PONTA_PONTA_MAX = 1.20  # m: vão entre duas pontas de parede (porta sem arco)
 AREA_MIN_COMODO = 1.0           # m²: espaço menor que isso não é cômodo
@@ -61,6 +85,34 @@ ESPESSURA_MAX_PAREDE = 0.40     # m
 def sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s)
                    if unicodedata.category(c) != "Mn").upper()
+
+
+def traduzir(nome):
+    n = sem_acento(nome)
+    for exp, pt in TRADUCAO:
+        r = re.search(exp, n)
+        if r:
+            num = r.group(1) if pt == "QUARTO" and r.groups() else ""
+            return f"{pt} {num}".strip()
+    return nome
+
+
+def medida_escrita(textos, x, y, m):
+    """Área (m²) que o arquiteto escreveu embaixo do nome: "5,24 x 5,08 m" ou "26,6 m²"."""
+    achou = {}
+    for t in textos:
+        dx, dy = abs(t[1] - x) / m, (y - t[2]) / m
+        if dx > 0.6 or not 0 < dy < 0.9:
+            continue
+        s = sem_acento(t[0]).replace(",", ".")
+        r = re.fullmatch(r"(\d+\.\d+) ?[X×] ?(\d+\.\d+) ?M?", s)
+        if r:
+            achou.setdefault("medidas", (dy, float(r.group(1)) * float(r.group(2))))
+        r = re.fullmatch(r"(?:A ?= ?|AREA ?[=:] ?)?(\d+(?:\.\d+)?) ?M[2²]", s)
+        if r and dy < achou.get("area", (9,))[0]:
+            achou["area"] = (dy, float(r.group(1)))
+    v = achou.get("medidas") or achou.get("area")
+    return v[1] if v else None
 
 
 def layer_tem(nome, chaves):
@@ -115,6 +167,7 @@ def ler(caminho, janela=None, layer_paredes=None):
         return janela is None or (janela[0] <= x <= janela[2] and janela[1] <= y <= janela[3])
 
     paredes, janelas, portas, textos, batentes, vasos, outras = [], [], [], [], [], [], []
+    PISOS.clear()
     for e in ms:
         lay = e.dxf.layer
         t = e.dxftype()
@@ -142,6 +195,10 @@ def ler(caminho, janela=None, layer_paredes=None):
             if dentro(p.x, p.y):
                 textos.append((texto_de(e), p.x, p.y, lay, alt))
             continue
+        if t == "LWPOLYLINE" and e.closed and layer_tem(lay, CHAVES_PISO_EXTERNO):
+            pts = [(q[0], q[1]) for q in e.get_points()]
+            if len(pts) >= 3 and all(dentro(*q) for q in pts):
+                PISOS.append(Polygon(pts).buffer(0))
         if eh_parede:
             for a, b in segmentos(e):
                 if dentro(*a) or dentro(*b):
@@ -228,6 +285,13 @@ def montar(caminho, janela=None, layer_paredes=None):
         portas.append({"dobradica": (c.x, c.y), "ponta": (q.x, q.y), "largura": r,
                        "aberta": (qa.x, qa.y)})
 
+    # portão (2 a 7 m): linha comprida da layer de portas com as DUAS pontas na parede
+    perto = tinta_paredes.buffer(0.05 * m)
+    for a, b in batentes:
+        seg = LineString([a, b])
+        if 2.0 * m <= seg.length <= 7.0 * m and perto.contains(Point(a)) and perto.contains(Point(b)):
+            fechos.append(seg)
+
     # 2) janelas: as linhas da esquadria fecham o vão na parede
     linhas_janela = [LineString(s) for s in janelas if s[0] != s[1]]
 
@@ -257,13 +321,16 @@ def montar(caminho, janela=None, layer_paredes=None):
     # 6) nome de cada cômodo: texto do arquiteto dentro do espaço
     nomes = _juntar_linhas([t for t in textos
                             if sem_acento(t[0]) and len(t[0]) <= 30
-                            and not re.match(r"^(A\s*=|AREA\s*=|\d)", sem_acento(t[0]))])
+                            and not re.match(r"^(A\s*=|AREA\s*=|\d(?!-CAR|\d* CAR))", sem_acento(t[0]))])
+    nomes = [(traduzir(s), x, y) for s, x, y in nomes]
     nomes = [(s, x, y) for s, x, y in nomes if any(k in sem_acento(s) for k in COMODOS_CONHECIDOS)]
 
     comodos = []
     borda = casca.exterior.buffer(tol * 2)
     for p in livres:
         dentro = [(s, x, y) for s, x, y in nomes if p.contains(Point(x, y))]
+        if dentro and all(any(q.contains(Point(x, y)) for q in PISOS) for _, x, y in dentro):
+            continue          # varanda/calçada: a forma vem do contorno do piso (abaixo)
         # vaso sanitário num canto sem nome de banheiro = banheiro que o arquiteto não
         # escreveu (ex.: banheiro da suíte do AVA3)
         for vx, vy in vasos:
@@ -286,8 +353,16 @@ def montar(caminho, janela=None, layer_paredes=None):
             if len(nms) == 1:
                 comodos.append({"nome": nms[0][0], "geo": peca, "rotulo": nms[0][1:]})
                 continue
-            for sn, x, y, parte in _dividir(peca, nms):
+            escrita = {(x, y): medida_escrita(textos, x, y, m) for _, x, y in nms}
+            for sn, x, y, parte in _dividir(peca, nms, escrita, m):
                 comodos.append({"nome": sn, "geo": parte, "rotulo": (x, y), "dividido": True})
+
+    for q in PISOS:
+        g = q.difference(tinta.buffer(tol))
+        g = max(getattr(g, "geoms", [g]), key=lambda z: z.area)
+        dono = [n for n in nomes if g.contains(Point(n[1], n[2]))]
+        if len(dono) == 1 and g.area / m ** 2 >= AREA_MIN_COMODO:
+            comodos.append({"nome": dono[0][0], "geo": g, "rotulo": dono[0][1:]})
 
     # 7) origem no canto de baixo à esquerda da casa, tudo em metros
     xmin = min(c["geo"].bounds[0] for c in comodos)
@@ -323,6 +398,7 @@ def montar(caminho, janela=None, layer_paredes=None):
             "rotulo": M(*c["rotulo"]) if c.get("rotulo") else M(g.representative_point().x,
                                                                   g.representative_point().y),
             "dividido_sem_parede": bool(c.get("dividido")),
+            "area_escrita_m2": medida_escrita(textos, *c["rotulo"], m) if c.get("rotulo") else None,
             "previsao_nbr5410": previsao(nome, g.area / m ** 2, g.length / m),
         })
     resultado = {
@@ -451,7 +527,22 @@ def _cortar_passagens(p, nomes, passagens, m):
     return pecas
 
 
-def _dividir(p, nomes):
+def _melhor_corte(p, a, b, meio, faz, g1, g2, escrita, m):
+    """Onde cortar entre dois grupos de nomes: onde as áreas batem com as que o arquiteto
+    escreveu. Sem medida escrita em todos, corta no meio."""
+    if not all(escrita.get((n[1], n[2])) for n in g1 + g2):
+        return meio
+    a1, a2 = (sum(escrita[(n[1], n[2])] for n in g) for g in (g1, g2))
+    melhor, passo = (float("inf"), meio), 0.02 * m
+    for i in range(1, int((b - a) / passo)):
+        c = a + i * passo
+        l1, l2 = faz(c)
+        erro = abs(p.intersection(l1).area / m ** 2 - a1) / a1 + abs(p.intersection(l2).area / m ** 2 - a2) / a2
+        melhor = min(melhor, (erro, c))
+    return melhor[1]
+
+
+def _dividir(p, nomes, escrita=None, m=1.0):
     """Espaço aberto com vários nomes: corta reto (na horizontal ou na vertical) no meio do
     maior vão entre os nomes, e repete em cada lado até sobrar um nome por pedaço."""
     if len(nomes) == 1:
@@ -464,20 +555,25 @@ def _dividir(p, nomes):
     bx0, by0, bx1, by1 = p.bounds
     if gx[0] >= gy[0]:
         i = gx[1]
-        c = (xs[i][1] + xs[i + 1][1]) / 2
-        lado1, lado2 = box(bx0, by0, c, by1), box(c, by0, bx1, by1)
         g1, g2 = xs[:i + 1], xs[i + 1:]
+
+        def faz(c):
+            return box(bx0, by0, c, by1), box(c, by0, bx1, by1)
+        a, b = xs[i][1], xs[i + 1][1]
     else:
         i = gy[1]
-        c = (ys[i][2] + ys[i + 1][2]) / 2
-        lado1, lado2 = box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
         g1, g2 = ys[:i + 1], ys[i + 1:]
+
+        def faz(c):
+            return box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
+        a, b = ys[i][2], ys[i + 1][2]
+    lado1, lado2 = faz(_melhor_corte(p, a, b, (a + b) / 2, faz, g1, g2, escrita or {}, m))
     out = []
     for lado, g in ((lado1, g1), (lado2, g2)):
         parte = p.intersection(lado)
         if parte.geom_type != "Polygon":
             parte = max(getattr(parte, "geoms", [parte]), key=lambda q: q.area)
-        out += _dividir(parte, g)
+        out += _dividir(parte, g, escrita, m)
     return out
 
 
@@ -579,7 +675,9 @@ def main():
     print(f"{len(resultado['comodos'])} cômodos, {len(resultado['portas'])} portas:")
     for c in resultado["comodos"]:
         obs = "  (dividido sem parede)" if c["dividido_sem_parede"] else ""
-        print(f"  {c['nome']:<22} {c['area_m2']:7.2f} m²   perímetro {c['perimetro_m']:6.2f} m{obs}")
+        esc = c.get("area_escrita_m2")
+        conf = f"   escrito {esc:6.2f} ({(c['area_m2'] / esc - 1) * 100:+.0f} %)" if esc else ""
+        print(f"  {c['nome']:<22} {c['area_m2']:7.2f} m²   perímetro {c['perimetro_m']:6.2f} m{conf}{obs}")
     print("\nPrevisão de cargas (NBR 5410, regras do curso):")
     print(f"  {'CÔMODO':<22} {'ILUM.':>6}  TUGs")
     tot_l = tot_t = 0

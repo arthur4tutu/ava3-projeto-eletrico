@@ -473,6 +473,16 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   (10 cômodos, conferidos pelo Arthur em 10/12/2026).
 - Gera a previsão de cargas da NBR 5410 por cômodo (regras deste arquivo).
 - Sempre conferir a figura _planta.png antes de usar os números.
+- 1ª PLANTA DE FORA (22/12/2026, casa de 3 quartos de um site, DXF em mm e em inglês): 14 cômodos, áreas
+  a até 6 % das escritas pelo arquiteto. Ensinou ao programa:
+  - nomes em inglês viram português (BEDROOM 2 = QUARTO 2, PRIMARY BATH = BANHEIRO SUÍTE...);
+  - portão (linha de 2 a 7 m da layer de portas, com as duas pontas na parede) fecha a garagem;
+  - varanda/calçada com contorno próprio (layer PAVE, DECK, VARANDA...) usa esse contorno;
+  - espaço aberto: corta onde as áreas batem com a medida escrita embaixo do nome ("5,24 x 5,08 m" ou
+    "26,6 m²"); sem medida escrita, corta no meio, como antes;
+  - a listagem mostra a área lida x a escrita, para conferir.
+  Conferido: AVA3 e casa média continuam com o mesmo resultado de antes.
+  O DXF dessa casa é de terceiros: não colocar no repositório.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

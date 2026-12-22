@@ -4,8 +4,8 @@ Lê o _entrada.dxf (com _circuitos.json e _eletrodutos.txt ao lado) e grava um D
 no padrão da prancha 01/04 do AVA3 do Arthur, e o PDF em tamanho A1 real (841 x 594 mm).
   - legenda só com os símbolos que o desenho usa, com as frases dele;
   - carimbo copiado da referência (só leitura); dado que faltar sai como "?????";
-  - plotagem 1/3 (1 mm no papel = 3 unidades), como no AVA3. A escala da planta só é escrita
-    quando o Arthur informar (--escala); até lá, "ESC. ?????".
+  - a planta fica em tamanho REAL no DXF (cm) e a folha cresce ou diminui com a escala: em 1:50,
+    1 mm no papel = 5 cm (plotagem 1/5). Sem --escala: plotagem 1/3 do AVA3 e "ESC. ?????".
 
 Uso:  python3 prancha.py saida/<nome>_entrada.dxf --janela x0 y0 x1 y1 [--carimbo dados.json]
                          [--escala 1:30]
@@ -29,7 +29,7 @@ sys.argv = _ARGS
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
 REF = os.path.join(AQUI, "referencia", "AVA3_RESIDENCIAL_2026_ARTHUR.dxf")
-PLOT = 3.0                                     # unidades (cm) por mm de papel
+PLOT = 3.0                                     # medidas daqui: 3 unidades por mm (folha do AVA3)
 A1 = (841.0, 594.0)
 XD, YB = 102832.18, -8064.37                   # canto de baixo, à direita, da folha do AVA3
 XE, YT = XD - A1[0] * PLOT, YB + A1[1] * PLOT
@@ -284,17 +284,18 @@ def sobreposicoes(doc, ignora):
     return ruins
 
 
-def folha_papel(doc):
-    """Layout "PRANCHA A1" pronto para plotar: 841 x 594 mm, 1 mm = 3 unidades."""
+def folha_papel(doc, real):
+    """Layout "PRANCHA A1" pronto para plotar em A1; real = caixa da folha no modelo."""
     if "PRANCHA A1" in doc.layouts:
         doc.layouts.delete("PRANCHA A1")
     lay = doc.layouts.new("PRANCHA A1")
     lay.page_setup(size=A1, margins=(0, 0, 0, 0), units="mm")
+    x0, y0, x1, y1 = real
     lay.add_viewport(center=(A1[0] / 2, A1[1] / 2), size=A1,
-                     view_center_point=((XE + XD) / 2, (YB + YT) / 2), view_height=A1[1] * PLOT, status=2)
+                     view_center_point=((x0 + x1) / 2, (y0 + y1) / 2), view_height=y1 - y0, status=2)
 
 
-def pdf(dxf, destino, png):
+def pdf(dxf, destino, png, real):
     """PDF vetorial em A1 real. Tronco azul, ramais em ocre (o amarelo some no papel), resto preto."""
     import matplotlib
     matplotlib.use("Agg")
@@ -327,8 +328,8 @@ def pdf(dxf, destino, png):
     Frontend(RenderContext(d), MatplotlibBackend(ax, adjust_figure=False), config=cfg).draw_layout(
         d.modelspace(), finalize=False)
     ax.set_aspect("auto")
-    ax.set_xlim(XE, XD)
-    ax.set_ylim(YB, YT)
+    ax.set_xlim(real[0], real[2])
+    ax.set_ylim(real[1], real[3])
     ax.axis("off")
     fig.savefig(destino)
     fig.savefig(png, dpi=150)
@@ -342,6 +343,13 @@ def main():
     ap.add_argument("--carimbo")
     ap.add_argument("--escala")
     a = ap.parse_args()
+    k = 1.0
+    if a.escala:
+        esc = re.fullmatch(r"1[:/](\d+)", a.escala.strip())
+        if not esc:
+            raise SystemExit("Escala no formato 1:50")
+        a.escala = f"1:{esc.group(1)}"
+        k = int(esc.group(1)) / 10 / PLOT            # quanto a folha cresce em volta da planta real
     base = a.dxf[:-len("_entrada.dxf")] if a.dxf.endswith("_entrada.dxf") else os.path.splitext(a.dxf)[0]
     dados = json.load(open(a.carimbo, encoding="utf-8")) if a.carimbo else {}
     circs = sorted(json.load(open(base + "_circuitos.json", encoding="utf-8")), key=lambda c: c["n"])
@@ -373,13 +381,15 @@ def main():
     pl = [caixa(e) for e in corpo if e not in area]
     px0, py0 = min(b[0] for b in pl), min(b[1] for b in pl)
     px1, py1 = max(b[2] for b in pl), max(b[3] for b in pl)
-    xm = xi + 1096                                   # fim da coluna da planta
-    if px1 - px0 > xm - xi - 20 or py1 - py0 > ys - yi - 110:
+    pw, ph = (px1 - px0) / k, (py1 - py0) / k        # tamanho da planta nas medidas da folha
+    sobra = ys - yi - 45 - ph                        # altura livre embaixo da planta
+    embaixo = sobra > 780                            # cabe o trifilar embaixo da planta
+    larg_c = max(pw + 60, 720) if embaixo else 1096  # largura da coluna da planta
+    xm = xi + larg_c
+    if pw > larg_c - 20 or sobra < 65 or larg_c > 1200:
         raise SystemExit(f"NÃO SALVO: a planta ({px1 - px0:.0f} x {py1 - py0:.0f} cm) não cabe na folha A1 "
-                         "nesta plotagem. O Arthur decide a escala.")
-    dx, dy = (xi + xm) / 2 - (px0 + px1) / 2, ys - 45 - py1
-    for e in corpo:
-        e.translate(dx, dy, 0)
+                         "nesta escala. O Arthur decide outra.")
+    plx, ply = (xi + xm) / 2 - pw / 2, ys - 45 - ph  # canto de baixo da planta na folha
     ignora = {e.dxf.handle for e in ms}
 
     est = {"style": "ROMANS"}
@@ -395,17 +405,11 @@ def main():
     # planta: título
     f = entrada.Folha(doc, (0, 0), 1.5)
     f.folha = folha
-    yb = py0 + dy
-    tx = px0 + dx + 20
+    yb, tx = ply, plx + 20
     f.titulo(1, "PLANTA BAIXA - INSTALAÇÕES ELÉTRICAS", tx / 1.5, (yb - 40) / 1.5)
     for t in [t for t in ms.query("TEXT") if t.dxf.handle not in ignora and t.dxf.text == "SEM ESCALA"]:
         t.dxf.text, t.dxf.height = f"ESC. {a.escala or FALTA}", 5.4
         t.set_placement((tx + 15, yb - 50))
-    for e in area:                                   # área total, como na folha dele
-        w = largura_romans(e.dxf.text, e.dxf.height, "ROMANS")
-        b = caixa(e)
-        e.translate(px1 + dx - w - b[0], yb - 58 - b[1], 0)
-
     # coluna do meio: quadro, unifilar, trifilar + tabela + memorial
     x0, x1 = xm + 14, XCAR - 14
     larg_q = 881 + 48
@@ -413,20 +417,29 @@ def main():
     yq = ys - 14 - 24 * fq
     lq, hq = circuitos.quadro(doc, circs, carga, 100, (x0, yq), fator=fq)
     assert lq <= x1 - x0 + 0.1
-    eu = min(1.2, (x1 - x0) / 634)
+    eu = (x1 - x0) / 634
     f1 = entrada.Folha(doc, (x0, yq - hq - 62), eu)
     f1.folha = folha
     hu = entrada.unifilar(f1, circs, ent, 281, 0, 2) * eu
     yt = yq - hq - 62 - hu - 25
-    et = 1.3
-    f2 = entrada.Folha(doc, (x1 - 214 * et, yt - 40 * et), et)
+    mem = entrada.texto_entrada(ent)
+    if embaixo:                                      # folha folgada: trifilar e tabela sob a planta
+        topo = yb - 85
+        et = min(1.6, (topo - yi - 14) / 462)
+        f2 = entrada.Folha(doc, (xm - 214 * et, topo - 40 * et), et)
+        f3 = entrada.Folha(doc, (xi + 14, topo - 20), (larg_c - 214 * et - 40) / 342)
+        for i, l_ in enumerate(mem):                 # memorial no vazio embaixo do padrão de entrada
+            f1.txt(l_, 5, -240 - 10 * i, 4.6 if i == 0 else 4.2, estilo="ARIAL")
+        tabela_eletrodutos(f3, base + "_eletrodutos.txt", 0, 0)
+    else:
+        et = 1.3
+        f2 = entrada.Folha(doc, (x1 - 214 * et, yt - 40 * et), et)
+        f3 = entrada.Folha(doc, (x0, yt - 20), 1.25)
+        fim = tabela_eletrodutos(f3, base + "_eletrodutos.txt", 0, 0)
+        for i, l_ in enumerate(mem):
+            f3.txt(l_, 0, fim - 24 - 9.5 * i, 4.4 if i == 0 else 3.8, estilo="ARIAL")
     f2.folha = folha
     entrada.trifilar(f2, circs, ent, 0, 0, 3)
-    f3 = entrada.Folha(doc, (x0, yt - 20), 1.25)
-    fim = tabela_eletrodutos(f3, base + "_eletrodutos.txt", 0, 0)
-    mem = entrada.texto_entrada(ent)
-    for i, l_ in enumerate(mem):
-        f3.txt(l_, 0, fim - 24 - 9.5 * i, 4.4 if i == 0 else 3.8, estilo="ARIAL")
     entrada.conferir(circs, {"unifilar": f1.usados["unifilar"], "espinha": f2.usados["espinha"]})
 
     # legenda e notas
@@ -441,11 +454,32 @@ def main():
         raise SystemExit("NÃO SALVO: legenda e notas não cabem acima do carimbo.")
 
     ruins = sobreposicoes(doc, ignora | dele)
-    folha_papel(doc)
-    doc.header["$EXTMIN"], doc.header["$EXTMAX"] = (XE, YB, 0), (XD, YT, 0)
-    doc.set_modelspace_vport(height=A1[1] * PLOT * 1.05, center=((XE + XD) / 2, (YB + YT) / 2))
+    # a folha cresce em volta do canto (XD, YB); a planta fica do tamanho real e vai para o lugar dela
+    from ezdxf.math import Matrix44
+    mt = Matrix44.translate(-XD, -YB, 0) @ Matrix44.scale(k, k, k) @ Matrix44.translate(XD, YB, 0)
+    if k != 1:
+        for e in list(ms):
+            if e.dxf.handle not in ignora:
+                e.transform(mt)
+                e.dxf.ltscale = e.dxf.ltscale * k
+
+    def T(x, y):
+        return XD + (x - XD) * k, YB + (y - YB) * k
+    ox, oy = T(plx, ply)
+    for e in corpo:
+        if e not in area:
+            e.translate(ox - px0, oy - py0, 0)
+    for e in area:                                   # área total, à direita, embaixo da planta
+        dir_, base_ = T(plx + pw, yb - 58)
+        w, b = largura_romans(e.dxf.text, e.dxf.height, "ROMANS"), caixa(e)
+        e.translate(dir_ - w - b[0], base_ - b[1], 0)
+    real = (*T(XE, YB), *T(XD, YT))
+    folha_papel(doc, real)
+    doc.header["$EXTMIN"], doc.header["$EXTMAX"] = (*real[:2], 0), (*real[2:], 0)
+    doc.set_modelspace_vport(height=(real[3] - real[1]) * 1.05,
+                             center=((real[0] + real[2]) / 2, (real[1] + real[3]) / 2))
     doc.saveas(base + "_prancha.dxf")
-    pdf(base + "_prancha.dxf", base + "_prancha.pdf", base + "_prancha.png")
+    pdf(base + "_prancha.dxf", base + "_prancha.pdf", base + "_prancha.png", real)
     print(f"Legenda: {len(simbolos)} símbolos usados | interruptores de 3 seções: {k3}")
     print(f"Nomes afastados de raminho: {', '.join(movidos) or 'nenhum'}")
     print(f"Carimbo: falta informar {', '.join(faltam) or 'nada'}")

@@ -1,8 +1,10 @@
 {
   "_leia": "Dados do carimbo. O que não estiver aqui sai como ????? na prancha (nunca inventar).",
-  "obra": "CONDOMÍNIO RESIDENCIAL-TURMA N2",
+  "obra": "CONDOMÍNIO RESIDENCIAL-TURMA N3",
   "titulo": "PLANTA ELÉTRICA, QUADRO DE CARGAS E DIAGRAMAS",
   "data": "2026",
   "prancha": "01/04",
-  "endereco_rodape": "COLINA DE LARANJEIRAS - SERRA"
+  "endereco_rodape": "COLINA DE LARANJEIRAS - SERRA",
+  "autor": "ARTHUR DE ALMEIDA TAVARES DE JESUS",
+  "autoria_revisao": "ARTHUR"
 }

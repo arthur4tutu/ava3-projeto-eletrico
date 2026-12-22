@@ -762,6 +762,11 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   `--carimbo casas/ava3_carimbo.json` (o que faltar sai "?????") e `--escala 1:30` só quando o Arthur informar.
   - Folha no lugar da 01/04 dele, plotagem 1/3 (1 mm = 3 cm, ou seja, a planta sai em 1:30). A folha dele
     tinha 859 mm de largura; aqui é A1 exato (margem 25 mm à esquerda, 10 mm nas outras).
+  - ESCALA DA PLANTA DO AVA3 = 1:50 (Arthur, 22/12/2026). Com --escala a planta fica em cm reais no DXF e a
+    folha cresce em volta (1:50 = plotagem 1/5). Sobrando altura, trifilar e tabela vão embaixo da planta.
+    Em 1:50 os textos miúdos da planta saem com 0,6 a 0,8 mm no papel (bitola e potência).
+  - Carimbo do AVA3 (Arthur, 22/12/2026): autor = Arthur; obra "CONDOMÍNIO RESIDENCIAL-TURMA N3".
+    Ele não sabe o comprimento medidor-QD: tentar medir na implantação, na etapa do condomínio.
   - Legenda só com os símbolos usados; símbolo sem frase PARA o programa. Altura do QD 1.50m.
   - Interruptor k,l,m = círculo dividido em 3 (ADCE_INTS3, tirado do ADCE_TM-IT3 dele).
   - Tabela "ELETRODUTOS DO TRONCO" com o diâmetro de cada trecho (a planta não cota diâmetro).

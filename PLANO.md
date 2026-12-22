@@ -102,7 +102,7 @@ parte elétrica = "planta do arquiteto"). Teste 2: `casa_media.dxf`.
 - Liberada pelo Arthur. Falta: comprimento medidor-QD e lugar do medidor na planta.
 
 ## Etapa 8 — prancha A1 e PDF (`prancha.py`, 22/12/2026)
-- `python3 prancha.py saida/<nome>_entrada.dxf --janela ... --carimbo casas/ava3_carimbo.json [--escala 1:30]`
-- Aguardando o Arthur aprovar. Falta: escala da planta e dados do carimbo (autor, proprietário, ART...).
+- `python3 prancha.py saida/<nome>_entrada.dxf --janela ... --carimbo casas/ava3_carimbo.json --escala 1:50`
+- Aguardando o Arthur aprovar. Escala 1:50, autor Arthur, turma N3. Falta: proprietário, endereço, ART, nº, data da revisão.
 - Próxima: condomínio (etapa separada).
 - Aberto: `projeto_eletrico.py` (casa de teste antiga) para num rótulo "AR 12000 BTU".

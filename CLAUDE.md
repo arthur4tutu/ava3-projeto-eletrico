@@ -487,6 +487,21 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - a listagem mostra a área lida x a escrita, para conferir.
   Conferido: AVA3 e casa média continuam com o mesmo resultado de antes.
   O DXF dessa casa é de terceiros: não colocar no repositório.
+- PONTOS NA PLANTA DE FORA (22/12/2026, casa de 3 quartos; lista em casas/casa3q_tues.json). O Arthur aceitou a
+  divisa das salas ("o sofá era a mesa que eu achei") e deixou o Claude escolher os BTU: 12000 na suíte e nos
+  quartos 2 e 3, 18000 na sala de estar. Pediu também: "sempre me corrija se você tiver 100% de certeza e me
+  explica o porquê". Total 29.360 W = T2; 19 circuitos (A 9820 / B 9845 / C 9695). Ensinou ao programa:
+  - móvel/louça desenhado como retângulo simples é reconhecido pelo tamanho e posição: box/banheira (o chuveiro
+    vai dentro dele), bancada do lavatório (TUG de 600 W MÉDIA acima dela, a 60 cm ou mais do box), máquina de
+    lavar/secar (tomada média acima de cada uma) e criado-mudo (tomada média acima dele, cabeceira inclusive);
+  - hall com porta da rua: three-way entre a PORTA DA RUA e a porta mais longe;
+  - espaço aberto: a divisa conta como passagem; passagem tapada por bancada não é entrada (o programa avisa);
+    cômodo sem parede na passagem (jantar) acende num interruptor ao lado do interruptor do vizinho;
+  - tomadas amontoadas (menos de 35 cm, ou 2 pares a menos de 55 cm): refaz contando só o lado para onde a
+    porta abre e sem os móveis do cômodo vizinho;
+  - ar em pedaço curto de parede (ao lado da janela) quando não há outro; nunca com a condensadora na garagem;
+  - nomes traduzidos na CÓPIA e afastados da luminária (planta em português: não mexe nos nomes).
+  Conferido: AVA3 e casa média com os mesmos pontos e textos de antes.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

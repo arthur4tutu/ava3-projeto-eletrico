@@ -363,6 +363,9 @@ def montar(caminho, janela=None, layer_paredes=None):
     for q in PISOS:
         g = q.difference(tinta.buffer(tol))
         g = max(getattr(g, "geoms", [g]), key=lambda z: z.area)
+        # volta a encostar na face da parede (a folga acima é só para separar os espaços)
+        g = g.buffer(tol, join_style=2).intersection(q)
+        g = max(getattr(g, "geoms", [g]), key=lambda z: z.area).simplify(0.02 * m)
         dono = [n for n in nomes if g.contains(Point(n[1], n[2]))]
         if len(dono) == 1 and g.area / m ** 2 >= AREA_MIN_COMODO:
             comodos.append({"nome": dono[0][0], "geo": g, "rotulo": dono[0][1:]})
@@ -404,6 +407,20 @@ def montar(caminho, janela=None, layer_paredes=None):
             "area_escrita_m2": medida_escrita(textos, *c["rotulo"], m) if c.get("rotulo") else None,
             "previsao_nbr5410": previsao(nome, g.area / m ** 2, g.length / m),
         })
+    # espaço aberto: a linha da divisa também é passagem (por ela se entra no cômodo)
+    abertos = [c for c in comodos if c.get("dividido") and c.get("geo_final") is not None]
+    for i, a in enumerate(abertos):
+        for b in abertos[i + 1:]:
+            junto = a["geo_final"].buffer(0.01 * m, join_style=2).intersection(
+                b["geo_final"].buffer(0.01 * m, join_style=2))
+            for pedaco in getattr(junto, "geoms", [junto]):
+                if pedaco.is_empty or pedaco.geom_type != "Polygon":
+                    continue
+                x0, y0, x1, y1 = pedaco.bounds
+                if max(x1 - x0, y1 - y0) < 0.60 * m:
+                    continue
+                xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+                USADOS.append(LineString([(x0, ym), (x1, ym)] if x1 - x0 > y1 - y0 else [(xm, y0), (xm, y1)]))
     resultado = {
         "origem_dxf": os.path.basename(caminho),
         "unidade_dxf": {1.0: "m", 100.0: "cm", 1000.0: "mm"}.get(m, f"{m}/m"),

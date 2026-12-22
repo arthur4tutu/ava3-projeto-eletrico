@@ -20,7 +20,7 @@ import argparse
 import math
 
 import ezdxf
-from shapely.geometry import LineString, Point
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 import importar_planta as ip
@@ -379,7 +379,7 @@ def no_giro(pt, c, folga, m):
 
 
 NAO_MOVEL = ("PARED", "WALL", "ALVEN", "PORT", "DOOR", "JANEL", "PEITOR", "ESQUAD", "ELETR",
-             "COTA", "TEXT", "PONTOS", "CONFERENCIA", "HACH", "EIXO")
+             "COTA", "TEXT", "PONTOS", "CONFERENCIA", "HACH", "EIXO") + ip.CHAVES_PISO_EXTERNO
 
 
 def linhas_de_movel(doc):
@@ -415,6 +415,60 @@ def pegadas_de_movel(moveis, m):
     return unary_union(MultiPolygon(partes)) if partes else Point(0, 0).buffer(0)
 
 
+def retangulos(doc, m):
+    """Móveis e louças desenhados como retângulo simples (polilinha fechada): [(caixa, layer)]."""
+    out = []
+    for e in doc.modelspace().query("LWPOLYLINE"):
+        lay = ip.sem_acento(e.dxf.layer).upper()
+        pts = [(q[0], q[1]) for q in e.get_points()]
+        if any(k in lay for k in NAO_MOVEL) or not e.closed or len(set(pts)) != 4:
+            continue
+        p = Polygon(pts)
+        if p.is_valid and p.area > 0.97 * p.envelope.area:
+            out.append((p.envelope, lay))
+    return out
+
+
+def moveis_de(g, rets, nome, m):
+    """O que cada retângulo do cômodo é, pelo tamanho e pela posição (planta sem blocos):
+    banheiro: 'box' (box ou banheira) e 'pia' (bancada do lavatório); lavanderia: 'maquina';
+    quarto: 'criado' (criado-mudo). Devolve {tipo: [caixas]}."""
+    n = ip.sem_acento(nome or "")
+    out = {"box": [], "pia": [], "maquina": [], "criado": []}
+    for r, _ in rets:
+        if r.intersection(g).area < 0.6 * r.area or r.distance(g.exterior) > 0.12 * m:
+            continue
+        x0, y0, x1, y1 = r.bounds
+        a, b = sorted(((x1 - x0) / m, (y1 - y0) / m))
+        if any(k in n for k in BANHEIROS):
+            if a >= 0.68 and b <= 2.0:
+                out["box"].append(r)
+            elif 0.40 <= a <= 0.65 and b >= 0.80:
+                out["pia"].append(r)
+        elif any(k in n for k in ("LAVANDERIA", "SERVICO", "A.S")):
+            if a >= 0.50 and b <= 0.80:
+                out["maquina"].append(r)
+        elif any(k in n for k in QUARTOS) and 0.30 <= a and b <= 0.65:
+            out["criado"].append(r)
+    return out
+
+
+def parede_do_movel(g, r, tinta, m, t=0.5):
+    """Ponto da borda do cômodo atrás do móvel r (na parede em que ele encosta pelo maior
+    comprimento), na fração t desse lado. Devolve a posição ao longo da borda ou None."""
+    x0, y0, x1, y1 = r.bounds
+    lados = [((x0, y0), (x1, y0)), ((x0, y1), (x1, y1)), ((x0, y0), (x0, y1)), ((x1, y0), (x1, y1))]
+    def nota(l_):
+        q = Point((l_[0][0] + l_[1][0]) / 2, (l_[0][1] + l_[1][1]) / 2)
+        return q.distance(g.exterior) - 0.05 * math.dist(*l_)
+    (ax, ay), (bx, by) = min(lados, key=nota)
+    s_ = g.exterior.project(Point(ax + (bx - ax) * t, ay + (by - ay) * t))
+    q = g.exterior.interpolate(s_)
+    if q.distance(tinta) > 0.04 * m or q.distance(r) > 0.15 * m:
+        return None
+    return s_
+
+
 def camas_desenhadas(g, moveis, tinta, m):
     """Camas que o arquiteto desenhou no cômodo: par de linhas paralelas de 1,80 a 2,20 m
     (comprimento da cama), a 0,75–1,95 m uma da outra (solteiro a king), sem outra linha
@@ -431,7 +485,7 @@ def camas_desenhadas(g, moveis, tinta, m):
             if abs(ua[0] * ub[1] - ua[1] * ub[0]) > 0.02:
                 continue
             larg = a.distance(b) / m
-            if not 0.75 <= larg <= 1.95:
+            if not 0.75 <= larg <= 2.02:
                 continue
             t1 = (cx - ax) * ua[0] + (cy - ay) * ua[1]
             t2 = (dx - ax) * ua[0] + (dy - ay) * ua[1]
@@ -584,21 +638,33 @@ def assentador(linhas, portas, g, raio, m, segs=(), moveis=None):
     return f
 
 
-def trechos_livres(g, tinta, portas, m, evitar=(), moveis=None, folga_movel=0.25, folga_int=0.25):
+def trechos_livres(g, tinta, portas, m, evitar=(), moveis=None, folga_movel=0.25, folga_int=0.25,
+                   exato=False):
     """Pedaços da borda do cômodo onde cabe tomada: encostados em parede, longe dos
-    cantos e das portas."""
+    cantos e das portas. exato=True: da porta só vale o lado para onde a folha abre, e móvel do
+    cômodo vizinho não conta (usado quando as tomadas ficariam amontoadas)."""
     borda = g.exterior
     passo = 0.05 * m
     n = max(2, int(borda.length / passo))
     proibido = [Point(e).buffer(folga_int * m) for e in evitar]   # interruptores já postos
     if moveis is not None and not moveis.is_empty:
         perto = moveis.intersection(g.buffer(0.10 * m))
+        if exato:
+            dentro_ = g.buffer(-0.03 * m)
+            perto = unary_union([q_ for q_ in getattr(perto, "geoms", [perto]) if q_.intersects(dentro_)]
+                                or [Polygon()])
         if not perto.is_empty:
             proibido.append(perto.buffer(folga_movel * m))   # móvel junto da parede (armário, cama)
     for p in portas:
         (hx, hy), (qx, qy) = p["dobradica"], p["ponta"]
         r = p["largura"] * m
-        proibido.append(Point(hx, hy).buffer(r + FOLGA_PORTA_CM / 100 * m))
+        if exato:
+            ax_, ay_ = p.get("aberta", p["ponta"])
+            setor = Polygon([(hx, hy), (qx, qy), (qx + ax_ - hx, qy + ay_ - hy), (ax_, ay_)])
+            if setor.is_valid and setor.intersection(g).area > 0.3 * setor.area:
+                proibido.append(setor.buffer(FOLGA_PORTA_CM / 100 * m))
+        else:
+            proibido.append(Point(hx, hy).buffer(r + FOLGA_PORTA_CM / 100 * m))
         proibido.append(LineString([(hx, hy), (qx, qy)]).buffer(FOLGA_PORTA_CM / 100 * m))
     cantos = [Point(c) for c in borda.coords]
     ok = []
@@ -712,6 +778,7 @@ def main():
     ms = doc.modelspace()
     POTENCIAS = []      # (ponto x, y, normal x, y, texto da potência) — o dono de cada "100w"
 
+    rets_mov = retangulos(doc, m)
     figura = []
     # QD primeiro (Arthur: "no meio da casa, numa parede que não conflita com nada"): o
     # centro de cargas sai da previsão da NBR de cada cômodo + as TUEs da lista; a parede
@@ -738,13 +805,38 @@ def main():
     # TUEs logo depois (chuveiro, ar, máquina): pegam a parede antes das tomadas comuns, e o
     # lugar delas também fica reservado
     n_tue = tues(a.tues, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede, ms,
-                 figura, m, esc)
+                 figura, m, esc, rets_mov)
     res_t = [Point(e.dxf.insert.x, e.dxf.insert.y).buffer(0.35 * m) for e in ms.query("INSERT")
              if e.has_xdata(APP_PONTO) and '"tue"' in e.get_xdata(APP_PONTO)[0][1]]
     if res_t:
         moveis_u = unary_union([moveis_u] + res_t)
         moveis_tudo = unary_union([moveis_tudo] + res_t)
 
+    # quantos cômodos se atravessa da porta da rua até cada um (por onde as pessoas chegam)
+    da_rua = {}
+    viz_ = {c["nome_final"]: entradas_do_comodo(c["geo_final"], c["nome_final"], comodos, portas, ip.USADOS, m)
+            for c in comodos if c.get("geo_final") is not None}
+    porta_rua = None
+    for n_, es_ in viz_.items():
+        for e_ in es_:
+            if e_[3] == "porta" and "VARANDA" not in ip.sem_acento(n_) and \
+                    (e_[2] is None or "VARANDA" in ip.sem_acento(e_[2])):
+                da_rua[n_] = 0
+                porta_rua = porta_rua or e_[1]
+    fila_ = list(da_rua)
+    while fila_:
+        n_ = fila_.pop(0)
+        for e_ in viz_.get(n_, []):
+            if e_[2] and e_[2] not in da_rua and e_[2] in viz_ and "VARANDA" not in ip.sem_acento(e_[2]):
+                da_rua[e_[2]] = da_rua[n_] + 1
+                fila_.append(e_[2])
+
+    def parte_livre(vao_):
+        """Maior pedaço da passagem aberta que não está tapado por móvel (bancada, sofá)."""
+        r_ = vao_.difference(moveis_tudo.buffer(0.25 * m)) if not moveis_tudo.is_empty else vao_
+        return max(getattr(r_, "geoms", [r_]), key=lambda q_: q_.length, default=None)
+
+    juntos = []         # luz comandada do cômodo vizinho (espaço aberto sem parede na passagem)
     conferencia = []
     total_int = [0]
     print(f"{'CÔMODO':<22} LUZ      TOMADAS")
@@ -837,6 +929,27 @@ def main():
         # interruptores: onde a mão vai ao entrar no cômodo
         ents = entradas_do_comodo(g, c["nome_final"], comodos, portas, ip.USADOS, m)
         nome_s = ip.sem_acento(c["nome_final"] or "")
+        if c.get("dividido"):
+            # espaço aberto: passagem tapada por bancada não é entrada; entra-se pelo cômodo mais
+            # perto da rua, e a mão vai à ponta da divisa mais perto da porta da rua
+            livres_e = []
+            for e in ents:
+                if e[3] == "passagem":
+                    pl = parte_livre(e[0])
+                    if pl is None or pl.is_empty or pl.length < 0.60 * m:
+                        print(f"  ! {c['nome_final']}: bancada/móvel fecha a passagem para {e[2]} — conferir na planta")
+                        continue
+                    if porta_rua:
+                        e = (e[0], min((e[0].coords[0], e[0].coords[-1]),
+                                       key=lambda q_: math.dist(q_, porta_rua)), e[2], e[3])
+                livres_e.append(e)
+            ents = sorted(livres_e, key=lambda e: da_rua.get(e[2], 99)) or ents
+            if ents and ents[0][3] == "passagem" and da_rua.get(ents[0][2], 99) < da_rua.get(c["nome_final"], 0):
+                pl = parte_livre(ents[0][0])
+                pts_p = [Point(pl.coords[0]), Point(pl.coords[-1])]
+                if min(q_.distance(tinta) for q_ in pts_p) > 0.40 * m:
+                    # passa-se longe de qualquer parede: acende junto com a luz do cômodo vizinho
+                    juntos.append((c["nome_final"], ents[0][2]))
         cab = None
         cab_combo = False
         refs_int = []
@@ -847,7 +960,15 @@ def main():
             # entrada mais longe dela
             soc_c = [e for e in ents if e[2] and any(k in ip.sem_acento(e[2])
                                                      for k in ("SALA", "JANTAR", "ESTAR", "COZINHA"))]
-            if soc_c:
+            rua_c = [e for e in ents if e[3] == "porta"
+                     and (e[2] is None or "VARANDA" in ip.sem_acento(e[2]))]
+            if rua_c:
+                # hall de entrada: quem chega da rua acende na PORTA; a outra ponta é a
+                # porta/passagem mais longe dela
+                a_ = rua_c[0]
+                b_ = max((e for e in ents if e is not a_),
+                         key=lambda e: (e[3] == "porta", Point(e[1]).distance(Point(a_[1]))))
+            elif soc_c:
                 a_ = soc_c[0]
                 b_ = max((e for e in ents if e is not a_), key=lambda e: Point(e[1]).distance(Point(a_[1])))
             else:
@@ -873,7 +994,7 @@ def main():
                 soc_p = [e for e in soc if e[3] == "porta"]
                 escolha = [(soc_p or portas_)[0]]
             else:
-                escolha = [(rua or soc or portas_ or ents)[0]]
+                escolha = [ents[0]] if c.get("dividido") else [(rua or soc or portas_ or ents)[0]]
             bloco = "ADCE_INTS1"
             # PORTA PARA ÁREA SEM TETO (Arthur, 12/12/2026, AVA3: cozinha com porta para a área
             # verde): three-way entre a entrada principal e essa porta — quem chega do jardim
@@ -905,6 +1026,24 @@ def main():
                 camas = camas_desenhadas(g, moveis, tinta, m)
                 cab_combo = True
                 cab = interruptor_da_cama(g, camas, escolha[0][1], ass_combo, m) if camas else None
+                criados = moveis_de(g, rets_mov, c["nome_final"], m)["criado"]
+                if cab is None and camas and criados:
+                    # criado-mudo desenhado: a tomada média (1,30 m) fica ACIMA dele
+                    cr_u = unary_union([q_.buffer(0.02 * m) for q_ in criados])
+                    outros = [l_ for l_ in moveis if not cr_u.contains(l_)]
+                    mv2 = unary_union([l_.buffer(0.04 * m, cap_style=2) for l_ in outros]
+                                      + [r_ for r_, _ in rets_mov if not cr_u.contains(r_)])
+                    ass2_ = assentador(linhas_parede, portas, g, raio_int, m, segs_parede, mv2)
+
+                    def ass_criado(p_, n_):
+                        r_ = ass2_(p_, n_)
+                        if r_ is None:
+                            return None
+                        (qx, qy), (ux_, uy_) = r_
+                        fx = LineString([(qx + ux_ * 0.02 * m, qy + uy_ * 0.02 * m),
+                                         (qx + ux_ * 0.43 * m, qy + uy_ * 0.43 * m)]).buffer(0.09 * m, cap_style=2)
+                        return None if fx.intersects(mv2) or fx.intersects(linhas_parede) else r_
+                    cab = interruptor_da_cama(g, camas, escolha[0][1], ass_criado, m)
                 if cab is None and camas:
                     cab_combo = False
                     cab = interruptor_da_cama(g, camas, escolha[0][1], ass_c, m)
@@ -940,6 +1079,10 @@ def main():
                     ponta_q = min((pts[0], pts[-1]), key=lambda q: q.distance(casa_c))
                     escolha = [(aberto, (ponta_q.x, ponta_q.y), None, "aberto")]
         n_int = 0
+        if juntos and juntos[-1][0] == c["nome_final"]:
+            escolha_j, escolha = escolha, []
+        else:
+            escolha_j = None
         if bloco != "ADCE_INTP1":
             reserva = []
         fila = list(escolha)
@@ -1001,6 +1144,15 @@ def main():
                 if (cg.x - Q[0]) * nx_ + (cg.y - Q[1]) * ny_ < 0:
                     nx_, ny_ = -nx_, -ny_
                 lugar = lugar_interruptor(g, vao, Q, tinta, m, (nx_, ny_), ass, raio_max=1.20)
+            if lugar is None and tipo == "passagem" and c.get("dividido"):
+                lugar = lugar_interruptor(g, vao, Q, tinta, m, None, ass, raio_max=0.60, livre=True)
+            if lugar is None and tipo == "passagem":
+                # espaço aberto: a parede está na OUTRA ponta da divisa (ou mais adiante nela)
+                pontas = [vao.coords[0], vao.coords[-1]]
+                for raio_ in (0.60, 1.20):
+                    for Q2 in sorted(pontas, key=lambda q_: math.dist(q_, Q)):
+                        lugar = lugar or lugar_interruptor(g, vao, Q2, tinta, m, None, ass,
+                                                           raio_max=raio_, livre=True)
             if lugar is None:
                 if bloco == "ADCE_INTP1" and reserva:
                     fila.append(reserva.pop(0))
@@ -1036,8 +1188,57 @@ def main():
                 figura.append(("S", px, py, nx, ny, True))
             n_int += 1
         total_int[0] += n_int
-        if not escolha:
+        if escolha and not n_int:
+            print(f"  ! {c['nome_final']}: não achei parede para o interruptor — conferir")
+        if not escolha and not escolha_j:
             print(f"  ! {c['nome_final']}: sem porta nem passagem achada — interruptor a definir")
+
+        # tomadas médias (1,30 m) onde a vida real pede: acima da máquina de lavar/secar, ao
+        # lado do lavatório (acima da bancada) e acima do criado-mudo
+        medias = []
+        tipos = moveis_de(g, rets_mov, c["nome_final"], m)
+        alvos_m = [(r_, (0.5,)) for r_ in tipos["maquina"]]
+        alvos_m += [(r_, (0.15, 0.85, 0.25, 0.75, 0.35, 0.65, 0.5)) for r_ in tipos["pia"]]
+        if camas and cab is not None:
+            alvos_m += [(r_, (0.5,)) for r_ in tipos["criado"]
+                        if any(r_.distance(cb[0]) < (cb[2] / 2 + 0.25) * m for cb in camas)]
+        for r_, fracoes in alvos_m:
+            if len(medias) >= len(pv["tugs"]):
+                break
+            opc_m = []
+            for t_ in fracoes:
+                s_ = parede_do_movel(g, r_, tinta, m, t_)
+                if s_ is None:
+                    continue
+                (px, py), (nx, ny) = ponto_e_direcao(g, s_, m)
+                q = Point(px, py)
+                if q.distance(tinta_janelas) < 0.12 * m:
+                    continue
+                if any(q.distance(Point(f[1], f[2])) < 0.35 * m for f in figura if f[0] in ("T", "S")
+                       and g.buffer(0.04 * m).contains(Point(f[1], f[2]))):
+                    continue
+                d_agua = min([q.distance(bx) for bx in tipos["box"]] or [9 * m])
+                if d_agua < 0.60 * m:           # NBR 5410: tomada a 60 cm ou mais do box
+                    continue
+                opc_m.append((d_agua, s_, px, py, nx, ny))
+            if not opc_m:
+                continue
+            _, s_, px, py, nx, ny = max(opc_m)
+            w_m = pv["tugs"][len(medias)]
+            _r = ms.add_blockref("ADCE_TM_2P", (px, py), dxfattribs={
+                "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                "zscale": ESC_TOMADA_CM * esc, "rotation": math.degrees(math.atan2(ny, nx))})
+            marca(_r, tipo="tug", comodo=c["nome_final"], W=w_m, media=True)
+            dt = 0.278 * ESC_TOMADA_CM * esc + 6 * esc
+            POTENCIAS.append(((px, py, nx, ny), ms.add_text(f"{w_m}w", height=H_POT_TOMADA_CM * esc, dxfattribs={
+                "layer": LAYER_TEXTO}).set_placement(
+                (px + nx * dt, py + ny * dt), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)))
+            n_tom += 1
+            figura.append(("T", px, py, nx, ny, f"{w_m}w"))
+            medias.append(w_m)
+        if medias:
+            print(f"  {c['nome_final']}: {len(medias)} tomada(s) média(s) acima de bancada/máquina/criado-mudo")
+            pv = dict(pv, tugs=pv["tugs"][len(medias):])
 
         # tomadas
         ints_aqui = [(f[1], f[2]) for f in figura if f[0] == "S"]
@@ -1095,9 +1296,21 @@ def main():
         if c["nome_final"] and any(k in ip.sem_acento(c["nome_final"]) for k in ("BANH", "WC", "LAVABO")):
             # banheiro: 1 TUG no meio da maior parede livre (junto ao lavatório: conferir)
             maior = max(trechos, key=lambda t: t[1] - t[0]) if trechos else None
-            posicoes = [(maior[0] + maior[1]) / 2] if maior else []
+            posicoes = [(maior[0] + maior[1]) / 2] if maior and pv["tugs"] else []
         else:
             posicoes = posicoes_cama + espalhar(g, trechos, len(pv["tugs"]) - len(posicoes_cama))
+            pts_ = [borda.interpolate(s) for s in posicoes]
+            perto_ = min([p1_.distance(p2_) for i_, p1_ in enumerate(pts_) for p2_ in pts_[i_ + 1:]] or [9 * m])
+            pares_ = sum(p1_.distance(p2_) < 0.55 * m for i_, p1_ in enumerate(pts_) for p2_ in pts_[i_ + 1:])
+            if perto_ < 0.35 * m or pares_ >= 2:
+                # amontoadas: refaz olhando só o lado para onde cada porta abre
+                evita = ints_aqui + [(f[1], f[2]) for f in figura if f[0] == "T"]
+                tr2 = trechos_livres(g, tinta, portas, m, evita, moveis_u, exato=True)
+                novas = espalhar(g, tr2, len(pv["tugs"]))
+                pn_ = [borda.interpolate(s) for s in novas]
+                if len(novas) == len(pv["tugs"]) and min(
+                        [p1_.distance(p2_) for i_, p1_ in enumerate(pn_) for p2_ in pn_[i_ + 1:]] or [0]) > perto_:
+                    posicoes = novas
         # nenhuma tomada em cima de móvel (o triângulo inteiro tem de ficar livre)
         livres_t = []
         for s in posicoes:
@@ -1249,9 +1462,40 @@ def main():
                     falt -= 1
         aviso = (f"  ! {falt} sem lugar livre (paredes ocupadas por móveis — decidir com o "
                  f"Arthur)" if falt > 0 else "")
-        print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(posicoes)} x "
-              f"{'/'.join(str(w) for w in pv['tugs'][:len(posicoes)])}{aviso}")
+        postas = medias + list(pv["tugs"][:len(posicoes)])
+        print(f"{c['nome_final']:<22} {pv['iluminacao_W']:>4}W   {len(postas)} x "
+              f"{'/'.join(str(w) for w in postas)}{aviso}")
 
+
+    # espaço aberto: a luz deste cômodo acende na mesma entrada do vizinho — outro interruptor a
+    # 12 cm do dele, na mesma parede (um eletroduto só para os dois)
+    for nome_c, nome_v in juntos:
+        cv = next(o for o in comodos if o.get("nome_final") == nome_v and o.get("geo_final") is not None)
+        ass = assentador(linhas_parede, portas, cv["geo_final"], raio_int, m, segs_parede, moveis_tudo)
+        import json as _json
+        feito = False
+        for e in list(ms.query('INSERT[name=="ADCE_INTS1"]')) + list(ms.query('INSERT[name=="ADCE_INTP1"]')):
+            if feito or not e.has_xdata(APP_PONTO) or \
+                    _json.loads(e.get_xdata(APP_PONTO)[0][1]).get("comodo") != nome_v:
+                continue
+            a_ = math.radians(e.dxf.rotation)
+            for d_ in (0.12, -0.12, 0.15, -0.15, 0.20, -0.20):
+                r_ = ass((e.dxf.insert.x - math.sin(a_) * d_ * m, e.dxf.insert.y + math.cos(a_) * d_ * m),
+                         (math.cos(a_), math.sin(a_)))
+                if r_ is None or any(math.dist(r_[0], (f[1], f[2])) < 0.10 * m for f in figura if f[0] == "S"):
+                    continue
+                (px, py), (nx, ny) = r_
+                _r = ms.add_blockref("ADCE_INTS1", (px, py), dxfattribs={
+                    "layer": LAYER_PONTOS, "xscale": ESC_TOMADA_CM * esc, "yscale": ESC_TOMADA_CM * esc,
+                    "zscale": ESC_TOMADA_CM * esc, "rotation": e.dxf.rotation})
+                marca(_r, tipo="int", comodo=nome_v, comanda=nome_c)
+                figura.append(("S", px, py, nx, ny, False))
+                total_int[0] += 1
+                print(f"  {nome_c}: sem parede na passagem — interruptor junto do da {nome_v}")
+                feito = True
+                break
+        if not feito:
+            print(f"  ! {nome_c}: não achei lugar para o interruptor — conferir")
 
     # POTÊNCIA DO LADO DE FORA (Arthur, 12/12/2026: "5 5" / "100w 100w" embolados): o
     # texto de potência que ficou ENTRE o seu ponto e um ponto vizinho vai para o outro lado
@@ -1276,6 +1520,7 @@ def main():
             t.set_placement((novo.x, novo.y), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
 
     rotulos_tue(ms, m)
+    nomes_livres(ms, comodos, portas, rets_mov, m)
 
     # conferência: cada canto do X tem de cair na face exata da parede (ou na ponta dela)
     print("\nConferência das diagonais (cada lado do X na face da parede do DXF):")
@@ -1287,6 +1532,14 @@ def main():
         d2 = LineString([(x0, y1), (x1, y0)])
         cruz = d1.intersection(d2)
         erro_cruz = math.hypot(cruz.x - cx, cruz.y - cy) / m * 1000
+        txt = ", ".join(f"{k}: {o}" for k, (_, o) in lados.items())
+        for k, (v_, o) in lados.items():
+            # lado aberto: a referência é a linha da divisa
+            i_ = 0 if k in ("esquerda", "direita") else 1
+            v_ = ret[{"esquerda": 0, "baixo": 1, "direita": 2, "cima": 3}[k]]
+            if o == "sem referência" and any(abs(d_.coords[0][i_] - d_.coords[-1][i_]) < 0.01 * m and
+                                             abs(d_.coords[0][i_] - v_) < 0.05 * m for d_ in ip.USADOS):
+                lados[k] = (v_, "divisa aberta")
         txt = ", ".join(f"{k}: {o}" for k, (_, o) in lados.items())
         falha = any(o == "sem referência" for _, o in lados.values()) or erro_cruz > 0.5
         ruim += falha
@@ -1424,6 +1677,99 @@ def _caixa_texto(t, m):
     return LineString([(cx_ - w / 2, cy_ - hh / 2), (cx_ + w / 2, cy_ + hh / 2)]).envelope
 
 
+def nomes_livres(ms, comodos, portas, rets, m):
+    """Planta de fora: nome do cômodo em português (na CÓPIA) e o conjunto nome + medida + área
+    do arquiteto vai para o lugar livre mais perto, sem ficar embaixo da luminária. Só mexe em
+    cômodo que tem a medida escrita embaixo do nome."""
+    from ezdxf import bbox as _bb
+    import re
+    simbolos = []
+    for e in ms.query("INSERT"):
+        if e.has_xdata(APP_PONTO):
+            b = _bb.extents([e], fast=True)
+            simbolos.append(box(b.extmin.x, b.extmin.y, b.extmax.x, b.extmax.y).buffer(0.04 * m))
+            if e.dxf.name.startswith("ADCE_INT"):     # lugar da etiqueta "-1- a" (etapa 4)
+                a_ = math.radians(e.dxf.rotation)
+                simbolos.append(Point(e.dxf.insert.x + math.cos(a_) * 0.22 * m,
+                                      e.dxf.insert.y + math.sin(a_) * 0.22 * m).buffer(0.15 * m))
+    simbolos += [_caixa_texto(t, m).buffer(0.03 * m) for t in ms.query(f'TEXT[layer=="{LAYER_TEXTO}"]')]
+    simbolos += [_caixa_texto(t, m).buffer(0.05 * m) for t in ms.query('TEXT[text=="QD"]')]
+    giros = []
+    for p in portas:
+        (hx, hy), (ax, ay) = p["dobradica"], p.get("aberta", p["ponta"])
+        f = LineString([(hx, hy), p["ponta"], (ax, ay)]).convex_hull
+        giros.append(f.buffer(0.10 * m) if f.geom_type == "Polygon" else Point(hx, hy).buffer(p["largura"] * m))
+
+    def pos(t):
+        usa = (t.dxf.get("halign", 0) or t.dxf.get("valign", 0)) and t.dxf.hasattr("align_point")
+        return t.dxf.align_point if usa else t.dxf.insert
+    textos = [t for t in ms.query("TEXT") if t.dxf.layer != LAYER_TEXTO]
+    if not any(ip.traduzir(t.dxf.text) != t.dxf.text and any(
+            c.get("rotulo") and math.dist((pos(t).x, pos(t).y), c["rotulo"]) < 0.1 * m for c in comodos)
+            for t in textos):
+        return                  # planta já em português: os nomes ficam onde o arquiteto pôs
+    feitos = []
+    for c in comodos:
+        g = c.get("geo_final")
+        if g is None or not c.get("rotulo"):
+            continue
+        rx, ry = c["rotulo"]
+        dentro = [t for t in textos if g.contains(Point(pos(t).x, pos(t).y))]
+        if not dentro:
+            continue
+        nome = min(dentro, key=lambda t: math.dist((pos(t).x, pos(t).y), (rx, ry)))
+        x0, y0 = pos(nome).x, pos(nome).y
+        grupo = [t for t in dentro if t is not nome and abs(pos(t).x - x0) < 0.6 * m
+                 and 0 < y0 - pos(t).y < 0.9 * m and re.search(r"\d", t.dxf.text)]
+        if not grupo and ip.traduzir(nome.dxf.text) == nome.dxf.text:
+            continue
+        nome.dxf.text = c["nome_final"]
+        for t in grupo:
+            t.dxf.text = t.dxf.text.replace(".", ",")
+        util = g.buffer(-0.05 * m)
+        moveis = [r for r, _ in rets if r.intersects(g)]
+        melhor = None
+        gx0, gy0, gx1, gy1 = g.bounds
+        passo = 0.05 * m
+        caixas = []
+        for t in [nome] + grupo:
+            b = _caixa_texto(t, m).bounds
+            w = max(_largura_romans(t.dxf.text, t.dxf.height), (b[2] - b[0]) * 0.9)
+            xm = (b[0] + b[2]) / 2
+            caixas.append(box(xm - w / 2, b[1], xm + w / 2, b[3]))
+        u1 = unary_union(caixas).envelope
+        # cômodo pequeno: o conjunto pode encolher (até 60 %) para caber longe da luminária
+        for esc_, i, j in ((k_, i_, j_) for k_ in (1.0, 0.8, 0.7, 0.6)
+                           for i_ in range(int((gx1 - gx0) / passo)) for j_ in range(int((gy1 - gy0) / passo))):
+            if True:
+                lx_, ly_ = (u1.bounds[2] - u1.bounds[0]) * esc_ / 2, (u1.bounds[3] - u1.bounds[1]) * esc_ / 2
+                u = box(u1.centroid.x - lx_, u1.centroid.y - ly_, u1.centroid.x + lx_, u1.centroid.y + ly_)
+                cx, cy = gx0 + i * passo, gy0 + j * passo
+                dx, dy = cx - u.centroid.x, cy - u.centroid.y
+                n = box(u.bounds[0] + dx, u.bounds[1] + dy, u.bounds[2] + dx, u.bounds[3] + dy)
+                if not util.contains(n):
+                    continue
+                bate = sum(n.intersection(z).area for z in simbolos if z.intersects(n)) + \
+                    sum(n.intersection(z).area for z in feitos if z.intersects(n))
+                porta_ = sum(n.intersection(z).area for z in giros if z.intersects(n))
+                mov = sum(n.boundary.distance(r.boundary) < 1e-9 for r in moveis)
+                nota = (round(bate / m ** 2, 3) * 50 + porta_ / m ** 2 * 10 + mov * 0.8
+                        + math.hypot(dx, dy) / m + (1 - esc_) * 5)
+                if melhor is None or nota < melhor[0]:
+                    melhor = (nota, dx, dy, n, esc_)
+        if melhor is None:
+            continue
+        _, dx, dy, n, esc_ = melhor
+        for t in [nome] + grupo:
+            if esc_ < 1:
+                from ezdxf.math import Matrix44
+                cu = u1.centroid
+                t.transform(Matrix44.translate(-cu.x, -cu.y, 0) @ Matrix44.scale(esc_, esc_, esc_)
+                            @ Matrix44.translate(cu.x, cu.y, 0))
+            t.translate(dx, dy, 0)
+        feitos.append(n.buffer(0.04 * m))
+
+
 def rotulos_tue(ms, m):
     """Escreve os rótulos das TUEs ("5400W", "Ar 12000 btu") no lado mais livre: depois da
     ponta do símbolo, para dentro do cômodo; desliza para o lado se bater em texto/ponto."""
@@ -1516,7 +1862,8 @@ def _lista_tues(arquivo, comodos):
     return lista
 
 
-def tues(arquivo, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede, ms, figura, m, esc):
+def tues(arquivo, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede, ms, figura, m, esc,
+         rets=()):
     """Põe cada TUE da lista no seu cômodo.
     - Chuveiro (ADCE_TA_2PT, 2,00 m, 220 V): na parede mais LONGE da porta (é onde fica o
       box), longe da tomada e do interruptor.
@@ -1560,7 +1907,18 @@ def tues(arquivo, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede
             def fora(k):
                 (px, py), (nx, ny) = ponto_e_direcao(g, k[0], m)
                 return not casa_fechada.contains(Point(px - nx * 0.40 * m, py - ny * 0.40 * m))
+
+            def rua(k):          # atrás da parede não há cômodo nenhum (nem garagem)
+                (px, py), (nx, ny) = ponto_e_direcao(g, k[0], m)
+                q_ = Point(px - nx * 0.40 * m, py - ny * 0.40 * m)
+                return not any(o["geo_final"].contains(q_) for o in comodos if o.get("geo_final") is not None)
             ext = [k for k in cands if fora(k)]
+            if not ext:
+                # pedaço curto de parede (ao lado da janela, por exemplo): o aparelho de 85 cm
+                # ainda cabe, com folga menor até o móvel
+                ext = [k for k in _candidatos(g, tinta, portas, m, ocup, moveis_u, 0.30, 0.05)
+                       if fora(k) and rua(k) and k[1].distance(tinta_janelas) > 0.43 * m
+                       and all(k[1].distance(o) >= 1.5 * m for o in tues_aqui)]
             pool = ext or cands
             if pool:
                 maior = max(k[2] for k in pool)
@@ -1582,7 +1940,12 @@ def tues(arquivo, comodos, portas, tinta, tinta_janelas, moveis_u, linhas_parede
             rot = f"{t['W']}W"
         else:
             # chuveiro/máquina: nunca em cima de vaso, pia ou bancada (louças do arquiteto)
-            cands = [k for k in (_candidatos(g, tinta, portas, m, ocup, moveis_u, 0.60) or
+            box_ = moveis_de(g, rets, c["nome_final"], m)["box"] if t["tipo"] == "chuveiro" else []
+            s_box = parede_do_movel(g, box_[0], tinta, m) if box_ else None
+            if s_box is not None:
+                # box/banheira desenhado como retângulo: o chuveiro fica dentro dele
+                escolha = (s_box, None, 0, s_box)
+            cands = [] if escolha else [k for k in (_candidatos(g, tinta, portas, m, ocup, moveis_u, 0.60) or
                                  _candidatos(g, tinta, portas, m, ocup, None, 0.60))
                      if louca.is_empty or k[1].distance(louca) > 0.40 * m]
             if cands:

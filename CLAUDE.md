@@ -551,6 +551,17 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - ÁREA EXATA: se as áreas escritas batem até 1 %, a divisa do espaço aberto é exatamente ali (cozinha 370, sala
     400); a regra da linha da parede só vale quando não batem.
 - DWG (dwg_para_dxf.py): converte o .dwg do arquiteto em DXF sem AutoCAD (LibreDWG, precisa do Node). No Windows, Save As.
+- PLANTA 750 x 1095 COMPLETA (23/12/2026; o Arthur: "faz ai voce que decide oq colocar"; lista em
+  casas/planta750_tues.json: chuveiro 5400 W, ar 12000 em cada quarto, ar 18000 na sala, máquina de lavar 600 W).
+  17.630 W = T1: 46,27 < 63 < 63,92, 4x#16t(10), 1"; 13 circuitos (A 5690 / B 5945 / C 5995). Ensinou ao programa:
+  - casa com HALL interno também usa as rotas pelas portas (íntima = hall + quartos + banheiro; social = o resto);
+  - cozinha com bancada desenhada: tomadas MÉDIAS para a geladeira e acima da bancada, longe da cuba e do fogão;
+    tanque (retângulo com cuba dentro) não é máquina de lavar; a TUE da máquina vai acima da máquina desenhada;
+  - dois eletrodutos que se cruzam na mesma caixa trocam de boca com todas as formas de curva; nunca chega por
+    dentro do próprio símbolo. `--bocas "COZINHA=7"` usa menos bocas numa caixa cheia (traçado mais solto);
+  - `cotas.py --so-fora`: só as cotas externas, para a planta que vai receber a elétrica;
+  - a área escrita ("A = 5,24 m²") sai da cópia depois de lida; rótulo do ar sem lugar encolhe.
+  Escala desta planta: ainda não informada pelo Arthur ("ESC. ?????"). O DXF é de terceiros: fora do repositório.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

@@ -254,6 +254,12 @@ def tabela_eletrodutos(f, txt, x, y):
         for j, (v, w) in enumerate(zip(r, cols)):
             yy = y - lin * (i + 0.5)
             f.txt(v, xx + (4 if j == 0 else w / 2), yy, h, AL.MIDDLE_LEFT if j == 0 else AL.MIDDLE_CENTER)
+            if j == 0 and i:                # nome comprido de cômodo: estreita até caber na coluna
+                from casa_layout import caixa_texto_real
+                t = f.ms.query("TEXT")[-1]
+                c = caixa_texto_real(t)
+                if c[2] - c[0] > w - 8:
+                    t.dxf.width = (w - 8) / (c[2] - c[0])
             xx += w
     for i in range(len(corpo) + 1):
         f.linha(x, y - lin * i, x + sum(cols), y - lin * i)

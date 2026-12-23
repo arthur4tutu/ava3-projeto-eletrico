@@ -82,6 +82,7 @@ def fca_de(n):
 class FiacaoPlanta(Fiacao):
     """O motor do fiacao.py com a geometria lida da planta do arquiteto."""
 
+    max_bocas = {}          # {cômodo: nº máximo de bocas} (--bocas); sem ele, as 8 da caixa
     passar_por = {}         # {frozenset(A, B): meio da porta escolhida pelo projetista}
     vaos = {}               # {frozenset(cômodo A, cômodo B): meio da porta/passagem}
     polir = False            # ligado nas casas com rotas pelas portas (hall de entrada)
@@ -314,7 +315,7 @@ class FiacaoPlanta(Fiacao):
 
             def cruza_tronco(sec, pt):
                 return any(_cruza_seg(sec["p"], pt["p"], p1, p2) for p1, p2 in linhas_tr)
-            while len(lst) + bocas_tronco[nome] > 8:
+            while len(lst) + bocas_tronco[nome] > self.max_bocas.get(nome, 8):
                 if not secs or all(cruza_tronco(secs[0], pt) for pt in lst if pt["tipo"] != "L"):
                     # sem 2ª luminária: uma tomada passa a sair da tomada vizinha do mesmo
                     # cômodo (ramal tomada -> tomada, pelo canto da base do triângulo)
@@ -778,6 +779,66 @@ class FiacaoPlanta(Fiacao):
                         mudou = True
                 if not mudou:
                     break
+            # dois que ainda se cruzam chegando na MESMA caixa trocam de boca nela, agora com
+            # todas as formas de curva; só fica se os dois juntos melhorarem
+            def redesenhar(item, p0, p2, az, am):
+                l = dict(tipo="azul" if any(item is a for a in azuis) else "amarelo",
+                         b0=item["b0"], b2=item["b2"], e0=p0, e2=p2)
+                op = None
+                for forma in list(self.FORMAS) + extras:
+                    g = self.curva(p0, p2, forma)
+                    cv = g["amostra"]
+                    comp = sum(math.dist(u, v) for u, v in zip(cv, cv[1:]))
+                    if comp > 1.8 * math.dist(cv[0], cv[-1]) + 60 or barra(l, cv) or \
+                            (op and comp / 100 >= op[0]):
+                        continue
+                    # chega pela frente do ponto: nunca por dentro do próprio símbolo; e o ramal que
+                    # fica no mesmo cômodo não entra na parede
+                    if any(math.dist(q, self._centro(b)) < math.dist(cv[k], self._centro(b)) - 0.5
+                           for b, k in ((item["b0"], 0), (item["b2"], -1)) for q in cv):
+                        continue
+                    if l["tipo"] == "amarelo" and LineString(cv[1:-1]).crosses(self.linhas_parede):
+                        comp += 300
+                    v, m_, g, _ = avaliar(l, forma, az, am)
+                    if op is None or v + comp / 100 < op[0]:
+                        op = (v + comp / 100, v, dict(item, cv=g["amostra"], cx=caixa(g["amostra"]),
+                                                      geo=g, bend=forma, viol=v, motivos=m_))
+                return op
+
+            def bocas_do(item):
+                return [min(self._portas(item[b]), key=lambda p: math.dist(p[0], item["cv"][k]))
+                        for b, k in (("b0", 0), ("b2", -1))]
+            for _ in range(3):
+                trocou = False
+                todos = azuis + amarelos
+                for A, B_ in ((A, B_) for i, A in enumerate(todos) for B_ in todos[i + 1:]):
+                    comum = [b for b in (A["b0"], A["b2"]) if b is B_["b0"] or b is B_["b2"]]
+                    if not comum or not toca(A["cx"], B_["cx"]) or \
+                            d_poli(A["cv"], B_["cv"], [(self._centro(comum[0]), 0.1)]) >= 0.5:
+                        continue
+                    pa, pb = bocas_do(A), bocas_do(B_)
+                    ka, kb = (0 if X["b0"] is comum[0] else 1 for X in (A, B_))
+                    pa[ka], pb[kb] = pb[kb], pa[ka]
+                    antes = A["viol"] + B_["viol"]
+                    melhor = None
+                    for (X, px), (Y, py) in (((A, pa), (B_, pb)), ((B_, pb), (A, pa))):
+                        az = [c for c in azuis if c is not A and c is not B_]
+                        am = [c for c in amarelos if c is not A and c is not B_]
+                        rx = redesenhar(X, *px, az, am)
+                        if rx is None:
+                            continue
+                        (az if any(X is c for c in azuis) else am).append(rx[2])
+                        ry = redesenhar(Y, *py, az, am)
+                        if ry and rx[1] + ry[1] < antes and (melhor is None or rx[0] + ry[0] < melhor[0]):
+                            melhor = (rx[0] + ry[0], X, rx[2], Y, ry[2])
+                    if melhor:
+                        _, X, nx, Y, ny = melhor
+                        for lista in (azuis, amarelos):
+                            lista[:] = [nx if c is X else ny if c is Y else c for c in lista]
+                        trocou = True
+                        break
+                if not trocou:
+                    break
         bocas = {}
         for c in azuis + amarelos:
             for b in (c["b0"], c["b2"]):
@@ -813,7 +874,7 @@ def mover_rotulos(f, comodos, grupos=()):
         # de preferência com 3 cm de folga de qualquer outro texto/símbolo (legível na
         # impressão); só se não houver lugar assim, sem folga. Nome de cômodo pequeno que não
         # cabe em lugar nenhum encolhe (até a metade) e procura de novo
-        encolhe = f.polir and e.dxf.layer != fz.LAYT
+        encolhe = f.polir and (e.dxf.layer != fz.LAYT or "btu" in e.dxf.text.lower())
         for folga in (3, 0) + (("menor", 3, "menor", 0, "menor", 0) if encolhe else ()):
             if folga == "menor":
                 e.dxf.height *= 0.8
@@ -1273,6 +1334,8 @@ def main():
     ap.add_argument("--ligar", action="append", default=[], metavar='"CÔMODO A>CÔMODO B@PORTA"',
                     help="trecho do tronco escolhido pelo projetista; @CÔMODO = passando pela porta "
                          "entre o cômodo A e esse cômodo")
+    ap.add_argument("--bocas", action="append", default=[], metavar='"CÔMODO=7"',
+                    help="usa menos que as 8 bocas nessa caixa (uma tomada sai da vizinha): traçado mais solto")
     a = ap.parse_args()
     base = a.dxf[:-len("_circuitos.dxf")] if a.dxf.endswith("_circuitos.dxf") else os.path.splitext(a.dxf)[0]
     circs = {c["n"]: c for c in json.load(open(base + "_circuitos.json", encoding="utf-8"))}
@@ -1288,6 +1351,7 @@ def main():
     doc = ezdxf.readfile(a.dxf)
     linhas = [dict(n=n, s=c["fio"], v=c["V"]) for n, c in circs.items()]
     f = FiacaoPlanta(doc, linhas, comodos, paredes)
+    f.max_bocas = {r.split("=")[0].strip(): min(8, int(r.split("=")[1])) for r in a.bocas}
     f.ler_obstaculos()
     PORTAS_PLANTA[:] = f.portas_pts
     b_por_handle = {b["e"].dxf.handle: b for b in f.blocos}

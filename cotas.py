@@ -121,9 +121,11 @@ def ler_casa(leitura, janela, m):
             g = max(getattr(g, "geoms", [g]), key=lambda q: q.area)
         if g.is_empty:
             continue
-        salas.append({"nome": c["nome_final"], "geo": g, "x": limites(g, 0), "y": limites(g, 1)})
+        # varanda/cobertura sem parede: não entra na corrente da casa, é cotada por dentro
+        solta = any(q.intersection(g).area >= 0.9 * g.area for q in ip.PISOS)
+        salas.append({"nome": c["nome_final"], "geo": g, "solta": solta, "x": limites(g, 0), "y": limites(g, 1)})
     linhas = [LineString(s) for s in list(paredes) + list(janelas) if s[0] != s[1]]
-    corpo = unary_union([s["geo"].buffer(0.02 * m, join_style=2) for s in salas]
+    corpo = unary_union([s["geo"].buffer(0.02 * m, join_style=2) for s in salas if not s["solta"]]
                         + [l.buffer(0.001 * m, cap_style=2) for l in linhas]
                         + [f.buffer(0.001 * m) for f in fechos])
     # miolo das paredes e vão de porta na fachada entram no corpo
@@ -156,7 +158,7 @@ def corrente(lado, salas, caixa, exato, m):
             return a, b
         c, d = t.bounds[e], t.bounds[e + 2]
         return (a if c - a < 0.05 * m else exato(c, e)), (b if b - d < 0.05 * m else exato(d, e))
-    for s in sorted(salas, key=frente):
+    for s in sorted((s for s in salas if not s["solta"]), key=frente):
         a, b = de_frente(s)
         # recuada e já cotada no lado oposto: aqui ela vira uma cota só, a do recuo
         if frente(s) > 0.45 * m and na_outra(s):
@@ -223,7 +225,7 @@ def estilo(doc, m, escala, texto_mm):
     return t
 
 
-def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida"):
+def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida", so_fora=False):
     leitura, m, aviso = preparar(caminho)
     salas, corpo, caixa, exato = ler_casa(leitura, janela, m)
     doc = ezdxf.readfile(caminho)
@@ -263,7 +265,8 @@ def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida"):
         i = 1 if h else 0
         vals = []
         for g in lin:
-            c = g.intersection(corpo)
+            # a linha de chamada também não passa por cima da cobertura (lavanderia, varanda)
+            c = g.intersection(unary_union([corpo] + [s["geo"] for s in salas if s["solta"]]))
             if not c.is_empty:
                 vals.append(c.bounds[i + 2] if lado in ("cima", "direita") else c.bounds[i])
         if not vals:
@@ -308,7 +311,7 @@ def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida"):
     quinas = faces(*ip.ler(leitura, janela)[1:3])
     for s in salas:
         for c in "xy":
-            if feitos[(s["nome"], c)]:
+            if feitos[(s["nome"], c)] or so_fora:
                 continue
             h = c == "x"
             a, b = s[c]
@@ -354,7 +357,11 @@ def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida"):
     print("\n".join(rel))
     if aviso:
         print("Unidade:", aviso)
-    print(f"{len(salas)} cômodos, todos com as duas medidas: {'sim' if all(feitos.values()) else 'NÃO'}")
+    if so_fora:
+        print("Só as cotas de fora (planta que vai receber a elétrica).")
+        feitos = {}
+    else:
+        print(f"{len(salas)} cômodos, todos com as duas medidas: {'sim' if all(feitos.values()) else 'NÃO'}")
     print(f"Texto: {texto_mm:g} mm x {escala} / 1000 = {texto_mm * escala / 1000:g} m")
     if erros or not all(feitos.values()):
         sys.exit("NÃO SALVO:\n  " + "\n  ".join(erros or ["cômodo sem cota"]))
@@ -374,5 +381,7 @@ if __name__ == "__main__":
     ap.add_argument("--escala", required=True, help="escala da planta, quem informa é o Arthur (ex.: 1:50)")
     ap.add_argument("--janela", nargs=4, type=float)
     ap.add_argument("--texto-mm", type=float, default=2.0)
+    ap.add_argument("--so-fora", action="store_true",
+                    help="sem cotas por dentro dos cômodos: usar antes do projeto elétrico (menos poluição)")
     a = ap.parse_args()
-    cotar(a.dxf, float(a.escala.replace("/", ":").split(":")[1]), a.janela, a.texto_mm)
+    cotar(a.dxf, float(a.escala.replace("/", ":").split(":")[1]), a.janela, a.texto_mm, so_fora=a.so_fora)

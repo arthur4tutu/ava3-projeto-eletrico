@@ -397,7 +397,7 @@ def main():
     if "ARIAL" not in doc.styles:           # √, ², ≤ e → não existem na ROMANS (.shx)
         doc.styles.add("ARIAL", font="arial.ttf")
     if "CENTER" not in doc.linetypes:
-        doc.linetypes.add("CENTER", pattern=[2.0, 1.25, -0.25, 0.25, -0.25], description="Center ____ _ ____")
+        doc.linetypes.add("CENTER", pattern=[100.0, 62.5, -12.5, 12.5, -12.5], description="Center ____ _ ____")
     # embaixo do quadro de cargas (ou no primeiro lugar vazio)
     ms = doc.modelspace()
     q = [t.dxf.insert for t in ms.query(f'TEXT[layer=="{LAY}"]') if t.dxf.text == "QUADRO DE CARGAS"]

@@ -8,17 +8,19 @@ import math
 from casa_layout import caixa_texto_real as caixa_texto
 from conectar_eletrodutos import _caixa_pts, _toca, curva_real, inter_poli, ret_pts
 
+AZUL = 143         # cor do tronco (fiacao.AZUL)
 FOLGA = 1.0
 
 
 def verificar(doc, listar=40):
     ms = doc.modelspace()
-    splines, linhas, textos = [], [], []
+    splines, linhas, textos, azul = [], [], [], []
     for e in ms:
         t, lay = e.dxftype(), e.dxf.layer
         if lay == "ELETRODUTOS" and t == "SPLINE":
             c = curva_real(e)
             splines.append((c, _caixa_pts(c)))
+            azul.append(e.dxf.color == AZUL)
         elif lay == "ELETRODUTOS" and t == "LINE":
             p = [(e.dxf.start[0], e.dxf.start[1]), (e.dxf.end[0], e.dxf.end[1])]
             linhas.append((p, _caixa_pts(p)))
@@ -84,6 +86,8 @@ def verificar(doc, listar=40):
                     n_ee += 1
                     problemas.append(("eletroduto x eletroduto", round(q[0], 1), round(q[1], 1)))
         for pt_ in portas_:
+            if azul[i] and len(pt_) > 2:
+                continue        # tronco passando pelo vão da porta: só não pode cruzar a folha
             for q in inter_poli(s1, pt_):
                 n_ep += 1
                 problemas.append(("eletroduto x porta", round(q[0], 1), round(q[1], 1)))

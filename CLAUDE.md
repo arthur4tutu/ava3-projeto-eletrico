@@ -517,6 +517,16 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - O conferidor só via porta na layer "Portas": agora vale PORTA/DOOR, e ele também acusa nome sobre risquinho.
   - Resultado: 0 eletroduto x eletroduto, 0 grupo sem lugar, 2 eletrodutos sobre porta, os dois na lavanderia (a
     luminária do centro fica encostada no giro da porta da garagem). Fases A 9780 / B 9845 / C 9735. ~5 min.
+- ELETRODUTO PELA PORTA (Arthur, 22/12/2026, desenho em vermelho na casa de 3 quartos: "prefiro que invés de
+  passar pela parede use as portas para passar os eletrodutos, evitando ao máximo atravessar paredes"):
+  - com porta ou passagem entre os dois cômodos, o TRONCO passa pelo vão; só atravessa parede (uma) quando não há
+    porta entre eles. A árvore também prefere vizinhos com porta (cozinha sai da lavanderia, não da garagem).
+  - pode passar pelo vão e pelo arco da porta; NUNCA sobre a folha. Vale no lugar do antigo "nada sobre porta"
+    só para o tronco; ramal, risquinho e texto continuam fora da porta.
+  - `--ligar "A>B"` obriga um trecho e `--ligar "A>B@C"` faz ele passar pela porta entre A e C. Casa de 3 quartos:
+    `--ligar "CORREDOR>SALA DE ESTAR@BANHEIRO" --ligar "SALA DE ESTAR>HALL DE ENTRADA"`.
+  - nome de cômodo não fica sobre parede. rapido.c: as contas de distância em C (sem gcc, numpy; mesmo
+    resultado): casa de 3 quartos de 10 min para ~2 min, AVA3 ~1 min. AVA3 com o mesmo traçado.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

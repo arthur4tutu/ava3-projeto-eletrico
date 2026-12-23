@@ -18,6 +18,8 @@ com a fonte) desde o planejamento, e a spline é gravada com os pontos de ajuste
 de controle que o AutoCAD calcularia (a curva no DXF é a planejada).
 """
 import math
+
+import numpy as np
 from itertools import combinations
 
 from ezdxf.math import fit_points_to_cad_cv
@@ -148,39 +150,126 @@ def _gap(a, b):
 PRE = 12.0   # acima disso (maior folga usada = 10 cm) não precisa da distância exata
 
 
+def _carregar_c():
+    """Compila o rapido.c uma vez (pasta temporária) e devolve a biblioteca, ou None."""
+    import ctypes
+    import hashlib
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    try:
+        fonte = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rapido.c")
+        gcc = shutil.which("gcc")
+        if not gcc or os.environ.get("SEM_C"):
+            return None
+        marca = hashlib.sha1(open(fonte, "rb").read()).hexdigest()[:12]
+        pasta = tempfile.mkdtemp()
+        lib = os.path.join(pasta, f"rapido_{marca}.so")
+        subprocess.run([gcc, "-O3", "-shared", "-fPIC", "-o", lib, fonte, "-lm"], check=True,
+                       capture_output=True)
+        c = ctypes.CDLL(lib)
+        dp = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
+        c.d_poli.argtypes = [dp, ctypes.c_int, dp, ctypes.c_int, dp, ctypes.c_int]
+        c.d_poli.restype = ctypes.c_double
+        c.algum_no_ret.argtypes = [dp, ctypes.c_int, dp]
+        c.algum_perto.argtypes = [dp, ctypes.c_int, dp, ctypes.c_double]
+        return c
+    except Exception:
+        return None
+
+
+_C = _carregar_c()
+_ARR = {}
+
+
+def _arr_segs(segs):
+    """Lista de segmentos -> matriz (n,4), guardada enquanto a lista não cresce."""
+    k = id(segs)
+    v = _ARR.get(k)
+    if v is None or v[0] is not segs or v[1] != len(segs):
+        v = (segs, len(segs), np.array([(p[0], p[1], q[0], q[1]) for p, q in segs], dtype=np.float64)
+             .reshape(-1, 4))
+        _ARR[k] = v
+    return v[2]
+
+
+def algum_no_ret(segs, r):
+    """Algum segmento da lista passa pelo retângulo r?"""
+    if _C is None:
+        return any(seg_no_ret(p, q, r) for p, q in segs)
+    a = _arr_segs(segs)
+    return bool(_C.algum_no_ret(a, len(a), np.array(r, dtype=np.float64)))
+
+
+def algum_perto(segs, a, b, lim):
+    """Algum segmento da lista está a menos de lim do segmento a-b?"""
+    if _C is None:
+        return any(d_seg_seg(a, b, p, q) < lim for p, q in segs)
+    m = _arr_segs(segs)
+    return bool(_C.algum_perto(m, len(m), np.array([a[0], a[1], b[0], b[1]], dtype=np.float64), lim))
+
+
+def _segs_np(P):
+    a = np.asarray(P, dtype=float)[:, :2]
+    return a[:-1], a[1:]
+
+
+def _d_segs(a, b, c, d):
+    """Menor distância entre os segmentos a-b (n) e c-d (m), 0 se algum par se cruza. Mesma conta
+    do d_seg_seg, em numpy: todos os pares de uma vez (~20x mais rápido)."""
+    ab, cd = b - a, d - c                                   # (n,2) (m,2)
+
+    def lado(p, v, q):                                       # produto vetorial v x (q - p)
+        return v[..., 0] * (q[..., 1] - p[..., 1]) - v[..., 1] * (q[..., 0] - p[..., 0])
+    A, B, AB = a[:, None], b[:, None], ab[:, None]
+    C, D, CD = c[None], d[None], cd[None]
+    if ((lado(A, AB, C) * lado(A, AB, D) < 0) & (lado(C, CD, A) * lado(C, CD, B) < 0)).any():
+        return 0.0
+
+    def pt_seg(p, o, v):
+        L2 = (v * v).sum(-1)
+        t = np.clip(((p - o) * v).sum(-1) / np.where(L2 == 0, 1.0, L2), 0.0, 1.0)
+        w = p - (o + t[..., None] * v)
+        return (w * w).sum(-1).min()
+    return math.sqrt(min(pt_seg(A, C, CD), pt_seg(B, C, CD), pt_seg(C, A, AB), pt_seg(D, A, AB)))
+
+
 def d_poli(P, Q, fora_de=()):
     """Menor distância entre duas polilinhas, ignorando trechos dentro das zonas (centro, raio)."""
     g = _gap(_cx(P), _cx(Q))
     if g > PRE:
         return g
-    def ok(p):
-        return all(math.dist(p, c) > r for c, r in fora_de)
-    sp = [(a, b) for a, b in zip(P, P[1:]) if ok(a) and ok(b)]
-    sq = [(a, b) for a, b in zip(Q, Q[1:]) if ok(a) and ok(b)]
-    best = 1e9
-    for a, b in sp:
-        for c, d in sq:
-            if min(a[0], b[0]) - best > max(c[0], d[0]) or min(c[0], d[0]) - best > max(a[0], b[0]):
-                continue
-            if min(a[1], b[1]) - best > max(c[1], d[1]) or min(c[1], d[1]) - best > max(a[1], b[1]):
-                continue
-            best = min(best, d_seg_seg(a, b, c, d))
-    return best
+    if _C is not None:
+        A, B_ = np.array([(p[0], p[1]) for p in P], dtype=np.float64), np.array([(p[0], p[1]) for p in Q], dtype=np.float64)
+        z = np.array([(c_[0], c_[1], r_) for c_, r_ in fora_de] or [(0, 0, 0)], dtype=np.float64)
+        v = _C.d_poli(A, len(A), B_, len(B_), z, len(fora_de))
+        if v >= 0:
+            return v
+    a, b = _segs_np(P)
+    c, d = _segs_np(Q)
+    for (cx_, cy_), r in fora_de:
+        k = (np.hypot(a[:, 0] - cx_, a[:, 1] - cy_) > r) & (np.hypot(b[:, 0] - cx_, b[:, 1] - cy_) > r)
+        a, b = a[k], b[k]
+        k = np.hypot(c[:, 0] - cx_, c[:, 1] - cy_) > r
+        k &= np.hypot(d[:, 0] - cx_, d[:, 1] - cy_) > r
+        c, d = c[k], d[k]
+        if not len(a) or not len(c):
+            return 1e9
+    return _d_segs(a, b, c, d)
 
 
 def d_poli_ret(P, r):
     g = _gap(_cx(P), r)
     if g > PRE:
         return g
-    best = 1e9
-    cantos = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
-    lados = list(zip(cantos, cantos[1:] + cantos[:1]))
-    for a, b in zip(P, P[1:]):
-        if seg_no_ret(a, b, r):
-            return 0.0
-        for c, d in lados:
-            best = min(best, d_seg_seg(a, b, c, d))
-    return best
+    if any(seg_no_ret(a, b, r) for a, b in zip(P, P[1:])):
+        return 0.0
+    cantos = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]), (r[0], r[1])]
+    if _C is not None:
+        A, B_ = np.array([(p[0], p[1]) for p in P], dtype=np.float64), np.array(cantos, dtype=np.float64)
+        return _C.d_poli(A, len(A), B_, 5, np.zeros((1, 3)), 0)
+    return _d_segs(*_segs_np(P), *_segs_np(cantos))
 
 
 def _unit(v):
@@ -290,7 +379,7 @@ class Fiacao:
         if curvas:
             f = 1.5  # folga: eletroduto não encosta em texto nem em bloco de risquinhos
             rf = (ret[0] - f, ret[1] - f, ret[2] + f, ret[3] + f)
-            if any(seg_no_ret(p, q, rf) for p, q in self.segs):
+            if algum_no_ret(self.segs, rf):
                 return False
         return True
 
@@ -814,11 +903,10 @@ class Fiacao:
                                                       b_["ret"][2] + 2, b_["ret"][3] + 2))):
                             continue
                         # raminho reto: não cruza nem encosta em NENHUM outro eletroduto
-                        if any(d_seg_seg(cp, ponta, p, q) < 1.0
-                               for k, sg in self.segs_curva.items() if k != dono for p, q in sg):
+                        if any(algum_perto(sg, cp, ponta, 1.0) for k, sg in self.segs_curva.items() if k != dono):
                             continue
                         # nem passa sobre o arco/folha de uma porta
-                        if any(d_seg_seg(cp, ponta, p, q) < 1.0 for p, q in self.segs_portas):
+                        if algum_perto(self.segs_portas, cp, ponta, 1.0):
                             continue
                         # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
                         # (só vale sair da parede onde o próprio trecho corre por dentro dela)

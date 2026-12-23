@@ -82,6 +82,8 @@ def fca_de(n):
 class FiacaoPlanta(Fiacao):
     """O motor do fiacao.py com a geometria lida da planta do arquiteto."""
 
+    passar_por = {}         # {frozenset(A, B): meio da porta escolhida pelo projetista}
+    vaos = {}               # {frozenset(cômodo A, cômodo B): meio da porta/passagem}
     polir = False            # ligado nas casas com rotas pelas portas (hall de entrada)
 
     def grupo(self, B, clusters, *a, **k):
@@ -251,6 +253,14 @@ class FiacaoPlanta(Fiacao):
             else:
                 self.portas_pts.append([None, [a, b]])
         self.portas_pts = [(_cx(pts), pts) for _, pts in self.portas_pts]
+        # folha ABERTA de cada porta (a linha desenhada): o tronco pode passar pelo vão e pelo
+        # arco, mas não por cima dela
+        self.folhas = []
+        for e in self.ms:
+            if e.dxftype() == "LINE" and any(k in e.dxf.layer.upper() for k in ("PORTA", "DOOR")):
+                pts = [(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]
+                if 50 <= math.dist(*pts) <= 130:
+                    self.folhas.append((_cx(pts), pts))
 
     # ---------------------------------------------------------- planejamento
     def planejar_planta(self, qd, hubs, arvore, pontos):
@@ -406,6 +416,27 @@ class FiacaoPlanta(Fiacao):
         def porta_cruza(cv):
             return any(_gap(_cx(cv), cx) < 1.0 and d_poli(cv, pts) < 1.0 for cx, pts in self.portas_pts)
 
+        def folha_cruza(cv):
+            return any(_gap(_cx(cv), cx) < 1.0 and d_poli(cv, pts) < 1.0 for cx, pts in self.folhas)
+
+        def paredes_a_mais(l, cv):
+            """Paredes que o tronco atravessa além do necessário (0 se há porta entre os cômodos)."""
+            nome = {id(b): n for n, b in hubs.items()}
+            a, b = nome.get(id(l["b0"]), "QD"), nome.get(id(l["b2"]), "QD")
+            if "QD" in (a, b):
+                return 0
+            por = self.passar_por.get(frozenset((a, b)))
+            if por and min(math.dist(p, por) for p in cv) > 25:
+                return 1                        # fora da porta que o projetista escolheu
+            hit = LineString(cv).intersection(self.linhas_parede)
+            n = 0 if hit.is_empty else len(getattr(hit, "geoms", [hit]))
+            return max(0, (n + 1) // 2 - (0 if frozenset((a, b)) in self.vaos else 1))
+
+        def barra(l, cv):
+            """O que o eletroduto não pode cruzar: ramal, qualquer linha da porta; tronco (Arthur,
+            22/12/2026: "usa as portas para passar os eletrodutos"), só a folha."""
+            return folha_cruza(cv) if self.polir and l["tipo"] == "azul" else porta_cruza(cv)
+
         def perto_parede(cv):
             m = cv[len(cv) // 2]
             return self.linhas_parede.distance(Point(m)) < 25
@@ -472,8 +503,15 @@ class FiacaoPlanta(Fiacao):
                         # NOME anda para um lugar livre depois (mover_rotulos) — pesa pouco
                         viol += PERTO
                         motivos.append("passa sobre um texto")
-            if any(toca(cx, pc) for pc, _ in self.portas_pts) and porta_cruza(cv):
-                viol += CRUZA
+            if self.polir and l["tipo"] == "azul":
+                n_p = paredes_a_mais(l, cv)
+                if n_p:
+                    viol += CRUZA * n_p
+                    motivos.append("atravessa parede tendo porta")
+            if any(toca(cx, pc) for pc, _ in self.portas_pts) and barra(l, cv):
+                # nas casas com rota pelas portas, ramal sobre o ARCO pesa pouco; sobre a folha, muito
+                leve = self.polir and l["tipo"] == "amarelo" and not folha_cruza(cv)
+                viol += 6 if leve else CRUZA
                 motivos.append("passa sobre o arco/folha de uma porta")
             if proprio(cv, l["b0"]) or proprio(cv, l["b2"]):
                 viol += CRUZA
@@ -629,6 +667,73 @@ class FiacaoPlanta(Fiacao):
             extras = [(a, b, s1, s2) for a in (0.2, 0.5, 0.9) for b in (0.2, 0.5, 0.9)
                       for s1 in (0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9)
                       for s2 in (0, 0.25, -0.25, 0.5, -0.5, 0.9, -0.9)]
+            # TRONCO POR UMA PORTA ESCOLHIDA (--ligar A>B@PORTA): o caminho mais curto por ela, com
+            # qualquer boca; o ramal que estava na boca escolhida troca de lugar com ele
+            nome_h = {id(b): n for n, b in hubs.items()}
+            for T in azuis:
+                chave = frozenset((nome_h.get(id(T["b0"])), nome_h.get(id(T["b2"]))))
+                por = self.passar_por.get(chave)
+                if not por:
+                    continue
+                l = dict(tipo="azul", b0=T["b0"], b2=T["b2"])
+                ps0, ps2 = self._portas(l["b0"]), self._portas(l["b2"])
+                velho = [min(ps, key=lambda p: math.dist(p[0], T["cv"][k]))
+                         for ps, k in ((ps0, 0), (ps2, -1))]
+                outros_az = [c for c in azuis if c is not T]
+                presas = [c["cv"][k] for c in outros_az for k in (0, -1)]
+                cands = []
+                for p0 in ps0:
+                    for p2 in ps2:
+                        if any(math.dist(p[0], u) < 0.5 for p in (p0, p2) for u in presas):
+                            continue
+                        l["e0"], l["e2"] = p0, p2
+                        melhor = None
+                        for forma in extras:
+                            cv = self.curva(p0, p2, forma)["amostra"]
+                            comp = sum(math.dist(u, v) for u, v in zip(cv, cv[1:]))
+                            if comp > 1.8 * math.dist(cv[0], cv[-1]) or (melhor and comp / 100 >= melhor[0]) \
+                                    or min(math.dist(p, por) for p in cv) > 25 or folha_cruza(cv):
+                                continue
+                            v, _, g, _ = avaliar(l, forma, outros_az, [])
+                            if melhor is None or v + comp / 100 < melhor[0]:
+                                melhor = (v + comp / 100, p0, p2, forma, g)
+                        if melhor:
+                            cands.append(melhor)
+                cands.sort(key=lambda c: c[0])
+                feito = None
+                for nota_, p0, p2, forma, g in cands[:12]:
+                    novo = dict(T, cv=g["amostra"], cx=caixa(g["amostra"]), geo=g, bend=forma, viol=0, motivos=[])
+                    az2 = [novo if c is T else c for c in azuis]
+                    am2, soma = list(amarelos), nota_
+                    # ramais que estavam nas bocas novas, e os que o tronco novo cruzaria
+                    mexer = [r for r in amarelos if any(math.dist(p[0], r["cv"][k]) < 0.5 for p in (p0, p2) for k in (0, -1))
+                             or d_poli(r["cv"], novo["cv"]) < 3]
+                    am2 = [r for r in am2 if not any(r is x for x in mexer)]
+                    for r in sorted(mexer, key=lambda r: math.dist(r["cv"][0], r["cv"][-1])):
+                        lr = dict(tipo="amarelo", b0=r["b0"], b2=r["b2"])
+                        usadas = [c["cv"][k] for c in az2 + am2 for k in (0, -1)]
+                        op = None
+                        for q0 in self._portas(r["b0"]):
+                            for q2 in self._portas(r["b2"]):
+                                if any(math.dist(q[0], u) < 0.5 for q in (q0, q2) for u in usadas):
+                                    continue
+                                lr["e0"], lr["e2"] = q0, q2
+                                v, f_, m_, g_, _ = escolher(lr, az2, am2)
+                                v += 10 * sum(d_poli(g_["amostra"], c["cv"]) < 3 for c in az2 + am2)
+                                cp_ = v + sum(math.dist(u, w) for u, w in zip(g_["amostra"], g_["amostra"][1:])) / 100
+                                if op is None or cp_ < op[0]:
+                                    op = (cp_, dict(r, cv=g_["amostra"], cx=caixa(g_["amostra"]), geo=g_,
+                                                    bend=f_, viol=v, motivos=m_))
+                        if op is None:
+                            soma += 1000
+                            am2.append(r)
+                        else:
+                            soma += op[0]
+                            am2.append(op[1])
+                    if feito is None or soma < feito[0]:
+                        feito = (soma, az2, am2)
+                if feito:
+                    azuis[:], amarelos[:] = feito[1], feito[2]
             for _ in range(3):
                 mudou = False
                 for item in azuis + amarelos:
@@ -642,7 +747,7 @@ class FiacaoPlanta(Fiacao):
                     l["e2"] = min(self._portas(l["b2"]), key=lambda p: math.dist(p[0], item["cv"][-1]))
                     atual, item["motivos"], _, _ = avaliar(l, item["bend"], azuis, amarelos, eu=item)
                     item["viol"] = atual
-                    if atual < CRUZA:
+                    if atual < 6:
                         continue
                     melhor = None
                     for p0 in p0s:
@@ -653,7 +758,7 @@ class FiacaoPlanta(Fiacao):
                                 # descarta logo a curva que passa em porta ou muito comprida
                                 cv = g["amostra"]
                                 comp = sum(math.dist(u, v) for u, v in zip(cv, cv[1:]))
-                                if comp > 1.8 * math.dist(cv[0], cv[-1]) + 60 or porta_cruza(cv):
+                                if comp > 1.8 * math.dist(cv[0], cv[-1]) + 60 or barra(l, cv):
                                     continue
                                 if melhor and comp / 100 >= melhor[0]:
                                     continue
@@ -694,7 +799,9 @@ def mover_rotulos(f, comodos, grupos=()):
             any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis) or \
             any(sobrepoe(r, o, 0) for o in grupos) or \
             any(fz.seg_no_ret(a_, b_, r) for _, (a_, b_) in f.grupos_ret)
-        if not sobre and not any(fz.seg_no_ret(p, q, rf) for p, q in f.segs):
+        nome_ = f.polir and e.dxf.layer != fz.LAYT      # nome de cômodo não fica sobre parede
+        sobre = sobre or (nome_ and any(sobrepoe(r, w, 0) for w in f.paredes))
+        if not sobre and not fz.algum_no_ret(f.segs, rf):
             continue
         cxr, cyr = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
         if not (f.casa[0] <= cxr <= f.casa[2] and f.casa[1] <= cyr <= f.casa[3]):
@@ -720,9 +827,11 @@ def mover_rotulos(f, comodos, grupos=()):
                     if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
                                                  dono.contains(Point(nr[2], nr[3]))):
                         continue
+                    if nome_ and any(sobrepoe(nr, w, 0) for w in f.paredes):
+                        continue
                     if not f.livre((nr[0] - folga, nr[1] - folga, nr[2] + folga, nr[3] + folga), f.casa):
                         continue
-                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas) or \
+                    if fz.algum_no_ret(f.segs_portas, nr) or \
                             any(fz.seg_no_ret(a_, b_, nr) for _, (a_, b_) in f.grupos_ret):
                         continue
                     achou = (dx, dy, nr)
@@ -767,9 +876,11 @@ def mover_rotulos(f, comodos, grupos=()):
                     if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
                                                  dono.contains(Point(nr[2], nr[3]))):
                         continue
+                    if f.polir and e.dxf.layer != fz.LAYT and any(sobrepoe(nr, w, 0) for w in f.paredes):
+                        continue
                     if not f.livre((nr[0] - 1.5, nr[1] - 1.5, nr[2] + 1.5, nr[3] + 1.5), f.casa):
                         continue
-                    if any(fz.seg_no_ret(p, q, nr) for p, q in f.segs_portas) or \
+                    if fz.algum_no_ret(f.segs_portas, nr) or \
                             any(fz.seg_no_ret(a_, b_, nr) for _, (a_, b_) in f.grupos_ret):
                         continue
                     novo = nr
@@ -893,7 +1004,7 @@ def _banheiro(nome):
     return any(k in nome.upper() for k in ("BANH", "WC", "LAVABO"))
 
 
-def arvore_rotas(pos, zona, saidas_qd, ramais):
+def arvore_rotas(pos, zona, saidas_qd, ramais, vaos=None, paredes=None, forcar=()):
     """Casa com hall de entrada: as mesmas rotas por grupo, com o grupo gravado em cada ponto (pelas
     portas) e o custo de cada trecho contando o que ele teria de cruzar: distância + 3 m por porta +
     1,5 m por ramal de outro cômodo + 3 m por luminária no caminho. saidas_qd: [(ponto, direção)]
@@ -914,7 +1025,19 @@ def arvore_rotas(pos, zona, saidas_qd, ramais):
         if "VARANDA" in b.upper() and any("ENTRADA" in h.upper() for h in hubs) and "ENTRADA" not in a.upper():
             extra += 2000                # a luz da varanda sai do hall, ao lado da porta da rua
         if a != "QD":
-            return seg(a, b, pos[a], pos[b]) + extra
+            # PELAS PORTAS (Arthur, 22/12/2026): com porta/passagem entre os dois, mede o caminho
+            # pelo vão; sem porta, cada parede atravessada conta 3 m
+            if (a, b) in forcar or (b, a) in forcar:
+                return extra
+            meio = (vaos or {}).get(frozenset((a, b)))
+            cruz = 150 * sum(_cruza_seg(p1, p2, pos[h], q) for h in hubs if h not in (a, b)
+                             for q in ramais.get(h, [])
+                             for p1, p2 in ([(pos[a], meio), (meio, pos[b])] if meio else [(pos[a], pos[b])]))
+            if meio:
+                return math.dist(pos[a], meio) + math.dist(meio, pos[b]) + cruz + extra
+            hit = LineString([pos[a], pos[b]]).intersection(paredes)
+            n_p = 0 if hit.is_empty else (len(getattr(hit, "geoms", [hit])) + 1) // 2
+            return math.dist(pos[a], pos[b]) + 300 * n_p + cruz + extra
         return min(seg(a, b, (p[0] + d[0] * 60, p[1] + d[1] * 60), pos[b]) for p, d in saidas_qd) + 60
 
     arestas = []
@@ -1147,6 +1270,9 @@ def main():
     ap.add_argument("dxf")
     ap.add_argument("--janela", nargs=4, type=float, metavar=("X1", "Y1", "X2", "Y2"))
     ap.add_argument("--layer-paredes", action="append")
+    ap.add_argument("--ligar", action="append", default=[], metavar='"CÔMODO A>CÔMODO B@PORTA"',
+                    help="trecho do tronco escolhido pelo projetista; @CÔMODO = passando pela porta "
+                         "entre o cômodo A e esse cômodo")
     a = ap.parse_args()
     base = a.dxf[:-len("_circuitos.dxf")] if a.dxf.endswith("_circuitos.dxf") else os.path.splitext(a.dxf)[0]
     circs = {c["n"]: c for c in json.load(open(base + "_circuitos.json", encoding="utf-8"))}
@@ -1175,6 +1301,15 @@ def main():
     zona_pt = {p["comodo"]: p["zona"] for p in pts if p.get("zona")}
     if zona_pt:
         f.polir = True
+        from pontos_na_planta import entradas_do_comodo
+        for c_ in comodos_ip:
+            if c_.get("geo_final") is None:
+                continue
+            for vao, _, viz, _ in entradas_do_comodo(c_["geo_final"], c_["nome_final"], comodos_ip,
+                                                     extra[3], ip.USADOS, m):
+                if viz:
+                    q_ = vao.interpolate(0.5, normalized=True)
+                    f.vaos[frozenset((c_["nome_final"], viz))] = (q_.x, q_.y)
         # cômodo com 2 luzes: o tronco chega na mais perto do QD
         pts.sort(key=lambda p: math.dist(p["p"], qd["ins"]) if p["tipo"] == "luz" else 0)
     jardim = [p for p in pts if p["tipo"] == "jardim"]
@@ -1247,7 +1382,13 @@ def main():
         entradas = sorted(hubs, key=lambda n: min(math.dist(hubs[n]["ins"], j["p"]) for j in jardim))[:3]
     if zona_pt:
         arvore = arvore_rotas(pos, zona_pt, f._portas(qd),
-                              {n: [q["p"] for q in v] for n, v in pontos.items()})
+                              {n: [q["p"] for q in v] for n, v in pontos.items()},
+                              f.vaos, f.linhas_parede,
+                              [tuple(r.split("@")[0].split(">")) for r in a.ligar])
+        for r in a.ligar:
+            if "@" in r:
+                (x_, y_), p_ = r.split("@")[0].split(">"), r.split("@")[1]
+                f.passar_por[frozenset((x_, y_))] = f.vaos[frozenset((x_, p_))]
     else:
         arvore = arvore_zonas(pos)
     if os.environ.get("SO_ARVORE"):
@@ -1585,6 +1726,16 @@ def main():
         caixas_m = [tuple(r) for r in fora]
         guardados = [t for t in f.textos if tuple(t[0]) in caixas_m]
         f.textos = [t for t in f.textos if tuple(t[0]) not in caixas_m]
+        if f.encaixar_grupos(grupos, so_ensaio=True):
+            # ainda não: as etiquetas dos pontos também saem (voltam para perto do dono depois)
+            f.lider_evita = lambda: []
+            mais = [r for _, r in f.moveis if r in f.obst]
+            for r in mais:
+                f.obst.remove(r)
+            cm = [tuple(r) for r in mais]
+            guardados += [t for t in f.textos if tuple(t[0]) in cm]
+            f.textos = [t for t in f.textos if tuple(t[0]) not in cm]
+            fora += mais
         n_o = len(f.obst)
         sem = sem_g + f.encaixar_grupos(grupos)
         novos = f.obst[n_o:]

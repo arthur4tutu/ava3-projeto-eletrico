@@ -387,6 +387,8 @@ def main():
 
     from circuitos import lugar_livre, unidade_m
     doc = ezdxf.readfile(ent_dxf)
+    if "ELETRODUTOS" not in doc.layers:     # planta de fora não traz a layer do AVA3
+        doc.layers.add("ELETRODUTOS", color=51)
     m = unidade_m(doc)
     esc = m / 100.0
     for nome, cor in ((LAY, 2), (LAY_A, 1), (LAY_B, 2), (LAY_C, 3)):

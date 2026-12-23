@@ -97,7 +97,7 @@ def limpar(doc, janela):
     for e in list(ms):
         b = caixa(e)
         if b is None or not dentro(b, janela) or e.dxf.layer in (
-                "CONFERENCIA DIAGONAIS", circuitos.LAYER_QUADRO):
+                "CONFERENCIA DIAGONAIS", "CONFERENCIA DIVISAS", circuitos.LAYER_QUADRO):
             ms.delete_entity(e)
 
 
@@ -117,6 +117,10 @@ def tres_secoes(doc):
     return n
 
 
+def eh_parede(lay):
+    return lay == "PAREDES" or lay.upper().endswith("-WALL")
+
+
 def soltar_nomes(doc):
     """Nome de cômodo cortado por raminho/eletroduto anda para o lugar livre mais perto."""
     from casa_layout import caixa_texto_real
@@ -125,9 +129,12 @@ def soltar_nomes(doc):
     ms, obst = doc.modelspace(), []
     for e in ms:
         lay, t = e.dxf.layer, e.dxftype()
-        if lay == "ELETRODUTOS" or lay in ("PAREDES", "Portas"):
+        if lay == "ELETRODUTOS" or lay in ("PAREDES", "Portas") or eh_parede(lay) or "DOOR" in lay.upper():
             if t == "LINE":
                 obst.append((e, LineString([e.dxf.start.vec2, e.dxf.end.vec2])))
+            elif t == "LWPOLYLINE":             # planta de fora: parede em polilinha
+                p = [(x, y) for x, y in e.get_points("xy")]
+                obst.append((e, LineString(p + p[:1] if e.closed else p)))
             elif t in ("SPLINE", "ARC"):
                 obst.append((e, LineString([(v.x, v.y) for v in e.flattening(0.5)])))
         if t == "TEXT" or (t == "INSERT" and e.has_xdata(APP)):
@@ -148,7 +155,7 @@ def soltar_nomes(doc):
             # o caminho do centro velho ao novo não atravessa parede: continua no mesmo cômodo
             rota = LineString([eu.centroid, novo.centroid]) if dx or dy else None
             if perto.distance(novo) > 2 and not (rota and any(
-                    o.dxf.layer == "PAREDES" and g.intersects(rota) for o, g in obst)):
+                    eh_parede(o.dxf.layer) and g.intersects(rota) for o, g in obst)):
                 e.translate(dx, dy, 0)
                 movidos.append(e.dxf.text)
                 break
@@ -364,6 +371,9 @@ def main():
         raise SystemExit("A folha do AVA3 é em cm; esta planta está em outra unidade. Conferir com o Arthur.")
     ms = doc.modelspace()
     limpar(doc, a.janela)
+    sem = {e.dxf.layer for e in ms if e.dxf.layer not in doc.layers}
+    if sem:
+        raise SystemExit(f"NÃO SALVO: layer usada e não criada (sumiria no papel): {sorted(sem)}")
     falta = [n for n in ("ADCE_FIOLG",) if n not in doc.blocks]
     if falta:
         from ezdxf.addons import Importer
@@ -384,7 +394,7 @@ def main():
     pw, ph = (px1 - px0) / k, (py1 - py0) / k        # tamanho da planta nas medidas da folha
     sobra = ys - yi - 45 - ph                        # altura livre embaixo da planta
     embaixo = sobra > 780                            # cabe o trifilar embaixo da planta
-    larg_c = max(pw + 60, 720) if embaixo else 1096  # largura da coluna da planta
+    larg_c = max(pw + 60, 720) if embaixo else max(1096, pw + 24)  # largura da coluna da planta
     xm = xi + larg_c
     if pw > larg_c - 20 or sobra < 65 or larg_c > 1200:
         raise SystemExit(f"NÃO SALVO: a planta ({px1 - px0:.0f} x {py1 - py0:.0f} cm) não cabe na folha A1 "
@@ -433,11 +443,15 @@ def main():
         tabela_eletrodutos(f3, base + "_eletrodutos.txt", 0, 0)
     else:
         et = 1.3
-        f2 = entrada.Folha(doc, (x1 - 214 * et, yt - 40 * et), et)
-        f3 = entrada.Folha(doc, (x0, yt - 20), 1.25)
+        lado = x1 - x0 >= 342 * 1.25 + 214 * et + 20         # tabela e trifilar cabem lado a lado
+        if not lado and sobra < 340:
+            raise SystemExit("NÃO SALVO: a tabela de eletrodutos não cabe ao lado do trifilar nem sob a planta.")
+        f2 = entrada.Folha(doc, (x1 - 214 * et if lado else (x0 + x1 - 214 * et) / 2, yt - 40 * et), et)
+        f3 = entrada.Folha(doc, (x0, yt - 20) if lado else (xi + 34, yb - 110), 1.25)
         fim = tabela_eletrodutos(f3, base + "_eletrodutos.txt", 0, 0)
+        mx, my = (0, fim - 24) if lado else (342 + 40, 0)    # planta larga: memorial ao lado da tabela
         for i, l_ in enumerate(mem):
-            f3.txt(l_, 0, fim - 24 - 9.5 * i, 4.4 if i == 0 else 3.8, estilo="ARIAL")
+            f3.txt(l_, mx, my - 9.5 * i, 4.4 if i == 0 else 3.8, estilo="ARIAL")
     f2.folha = folha
     entrada.trifilar(f2, circs, ent, 0, 0, 3)
     entrada.conferir(circs, {"unifilar": f1.usados["unifilar"], "espinha": f2.usados["espinha"]})

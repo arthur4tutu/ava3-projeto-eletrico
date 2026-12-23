@@ -530,6 +530,13 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
 - ENTRADA NA PLANTA DE FORA (22/12/2026, mesma casa): 29.360 W = T2, 77,05 < 80 < 83,66, 4x#25t(16), eletroduto
   1 1/4"; 19 circuitos em 15 costelas (A 9780 / B 9845 / C 9735). O lugar reservado e a figura do unifilar crescem
   com o nº de circuitos (era fixo para os 17 do AVA3); as figuras saem sem o desenho vizinho e com Ã, Õ e ø.
+- PRANCHA NA PLANTA DE FORA (22/12/2026, mesma casa; escala 1:50 e autor Arthur, informados por ele; o resto do
+  carimbo e o comprimento medidor-QD = "?????"): `--janela -240 -230 1690 1510 --escala 1:50 --carimbo
+  casas/casa3q_carimbo.json`. Ensinou ao programa:
+  - planta de fora não traz a layer ELETRODUTOS: os risquinhos sumiam no papel. A layer é criada (cor 51) e a
+    prancha NÃO salva se alguma layer usada não existir;
+  - planta larga (com cotas): a coluna da planta cresce; se tabela de eletrodutos e trifilar não cabem lado a
+    lado, a tabela e o memorial vão para baixo da planta.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

@@ -1781,6 +1781,8 @@ def main():
     print("\n".join(L))
 
     destino = base + "_eletrodutos.dxf"
+    if "ELETRODUTOS" not in doc.layers:     # planta de fora não traz a layer do AVA3
+        doc.layers.add("ELETRODUTOS", color=51)
     doc.saveas(destino)
     import verificar_cruzamentos
     n_prob = verificar_cruzamentos.verificar(ezdxf.readfile(destino))

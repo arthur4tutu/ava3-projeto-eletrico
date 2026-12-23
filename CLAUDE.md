@@ -537,6 +537,20 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     prancha NÃO salva se alguma layer usada não existir;
   - planta larga (com cotas): a coluna da planta cresce; se tabela de eletrodutos e trifilar não cabem lado a
     lado, a tabela e o memorial vão para baixo da planta.
+- COTAS (cotas.py, 23/12/2026; padrão pedido pelo Arthur: aula "Estilos de cotas" do prof. Marcello Dório + plantas
+  de exemplo). `python3 cotas.py planta.dxf --escala 1:50` grava uma cópia <nome>_cotas.dxf. Usar quando a planta vier
+  sem cotas, ANTES da etapa 2. A escala é sempre o Arthur que informa.
+  - Texto no CAD (m) = mm no papel x escala / 1000 (2 mm em 1:50 = 0,10). Estilo "ModeloArthur": traço OBLÍQUO 0,10,
+    linha de chamada passa 0,10 e começa a 0,0625 da parede, texto JIS, centrado, alinhado, afastado 0,09, vírgula,
+    "place text manually" desmarcado. Desenho em metros: 0,00; em centímetros: inteiro (15, 335), como no carimbo.
+  - Corrente nos 4 lados: parede | cômodo | parede, de face a face; por fora, a cota TOTAL. Recuo = uma cota só.
+    Cômodo que não aparece nos lados (hall, WC) é cotado por dentro. Vão de porta não é cotado nem conta no cômodo.
+  - Só salva se a soma da corrente = total, todo cômodo tiver as 2 medidas e nenhum texto ficar sobre outro.
+  - Conferido: as plantas de 750 x 1095 e 545 x 630 redesenhadas sem cotas voltaram com as cotas do arquiteto.
+  - Unidade: a porta (55 a 125 cm) manda mais que o cabeçalho do arquivo (a Planta_Exemplo dizia mm e era em m).
+  - ÁREA EXATA: se as áreas escritas batem até 1 %, a divisa do espaço aberto é exatamente ali (cozinha 370, sala
+    400); a regra da linha da parede só vale quando não batem.
+- DWG (dwg_para_dxf.py): converte o .dwg do arquiteto em DXF sem AutoCAD (LibreDWG, precisa do Node). No Windows, Save As.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

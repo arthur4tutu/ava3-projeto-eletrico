@@ -586,6 +586,34 @@ def _melhor_corte(p, a, b, meio, faz, g1, g2, escrita, m):
     return melhor[1]
 
 
+def _area_exata(p, a, b, corte, faz, g1, g2, escrita, m):
+    """O arquiteto escreveu a área de cada cômodo e as duas batem até 1 %: a divisa é exatamente
+    ali (planta de 750 x 1095 do Arthur: cozinha 12,40 m² = 3,35 x 3,70). Senão, devolve None."""
+    if not all(escrita.get((n[1], n[2])) for n in g1 + g2):
+        return None
+    # sem o rebaixo dos vãos de passagem (30 cm em volta não cabem nele); lido 5 mm para dentro da face
+    cheio = p.buffer(0.005 * m, join_style=2)
+    bx0, by0, bx1, by1 = cheio.bounds
+    for k, (v, s) in enumerate(((bx0, 1), (by0, 1), (bx1, -1), (by1, -1))):
+        def lado(d):
+            q = [(v + s * d, by0), (v + s * d, by1)] if k % 2 == 0 else [(bx0, v + s * d), (bx1, v + s * d)]
+            return LineString(q).intersection(cheio).length
+        d = next((d for d in (i * 0.005 * m for i in range(1, 63)) if lado(d) >= 0.6 * lado(0.35 * m)), 0)
+        if d > 0.005 * m:
+            d -= 0.005 * m
+            tira = {0: (bx0, by0, bx0 + d, by1), 1: (bx0, by0, bx1, by0 + d),
+                    2: (bx1 - d, by0, bx1, by1), 3: (bx0, by1 - d, bx1, by1)}[k]
+            cheio = cheio.difference(box(*tira))
+    a1, a2 = (sum(escrita[(n[1], n[2])] for n in g) for g in (g1, g2))
+    melhor = (float("inf"), corte, 1.0)
+    for i in range(-50, 51):
+        c = corte + i * 0.001 * m
+        if a < c < b:
+            e1, e2 = (abs(cheio.intersection(l).area / m ** 2 / w - 1) for l, w in zip(faz(c), (a1, a2)))
+            melhor = min(melhor, (max(e1, e2), c, max(e1, e2)))
+    return melhor[1] if melhor[2] <= 0.01 else None
+
+
 def _quinas(p):
     """Quinas onde uma parede termina dentro do espaço aberto (cantos reentrantes)."""
     from shapely.geometry.polygon import orient
@@ -635,7 +663,8 @@ def _dividir(p, nomes, escrita=None, m=1.0, quinas=None):
             return box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
         a, b, eixo, limites = ys[i][2], ys[i + 1][2], 1, (by0, by1)
     corte = _melhor_corte(p, a, b, (a + b) / 2, faz, g1, g2, escrita or {}, m)
-    lado1, lado2 = faz(_pela_parede(corte, eixo, a, b, quinas, limites, m))
+    exata = _area_exata(p, a, b, corte, faz, g1, g2, escrita or {}, m)
+    lado1, lado2 = faz(_pela_parede(corte, eixo, a, b, quinas, limites, m) if exata is None else exata)
     out = []
     for lado, g in ((lado1, g1), (lado2, g2)):
         # tira a tirinha de milímetros que sobra ao longo da parede alinhada com o corte

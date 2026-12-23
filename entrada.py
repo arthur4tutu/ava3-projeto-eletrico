@@ -152,6 +152,10 @@ class Folha:
         self.ms.add_line(self.p(x1, y1), self.p(x2, y2), dxfattribs={"layer": lay, **k})
 
     def ret(self, x1, y1, x2, y2, lay=LAY, **k):
+        if k.get("linetype") == "CENTER":        # traço do AVA3 (100 cm), seja qual for o LTSCALE do arquivo
+            doc = self.ms.doc
+            pat = next((t.value for t in doc.linetypes.get("CENTER").pattern_tags.tags if t.code == 40), 2.0)
+            k["ltscale"] = 100 / ((pat or 2.0) * (doc.header.get("$LTSCALE", 1) or 1))
         self.ms.add_lwpolyline([self.p(x1, y1), self.p(x2, y1), self.p(x2, y2), self.p(x1, y2)],
                                close=True, dxfattribs={"layer": lay, **k})
 
@@ -397,7 +401,7 @@ def main():
     if "ARIAL" not in doc.styles:           # √, ², ≤ e → não existem na ROMANS (.shx)
         doc.styles.add("ARIAL", font="arial.ttf")
     if "CENTER" not in doc.linetypes:
-        doc.linetypes.add("CENTER", pattern=[100.0, 62.5, -12.5, 12.5, -12.5], description="Center ____ _ ____")
+        doc.linetypes.add("CENTER", pattern=[2.0, 1.25, -0.25, 0.25, -0.25], description="Center ____ _ ____")
     # embaixo do quadro de cargas (ou no primeiro lugar vazio)
     ms = doc.modelspace()
     q = [t.dxf.insert for t in ms.query(f'TEXT[layer=="{LAY}"]') if t.dxf.text == "QUADRO DE CARGAS"]

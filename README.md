@@ -29,7 +29,19 @@ python3 -m pip install -r requirements.txt
 (em algumas distribuições Linux é preciso acrescentar `--break-system-packages` ou usar um
 ambiente virtual)
 
-## Usar
+## Da planta do arquiteto à prancha (comando único)
+
+```
+python3 projeto.py planta.dxf --escala 1:50 --tues casas/planta750_tues.json --carimbo casas/planta750_carimbo.json
+```
+Lê os cômodos da planta (.dxf ou .dwg) e entrega em `projetos/<nome>/` a prancha A1 (PDF e DXF), o quadro de
+cargas, o memorial e o `RELATORIO.txt`, com a lista do que conferir. `--tues` é a lista de equipamentos do
+cliente e `--carimbo` os dados da folha; o que faltar sai como `?????`. A planta original nunca é alterada.
+
+A planta precisa ter o nome escrito dentro de cada cômodo. Por enquanto a prancha só sai para entrada
+trifásica (acima de 15 kW). O projeto tem de ser conferido e assinado por um responsável técnico habilitado.
+
+## Usar com a casa descrita num arquivo
 
 ```
 python3 projeto_eletrico.py                        # casa de teste (casas/casa_teste.json)

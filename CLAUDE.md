@@ -562,6 +562,18 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
   - `cotas.py --so-fora`: só as cotas externas, para a planta que vai receber a elétrica;
   - a área escrita ("A = 5,24 m²") sai da cópia depois de lida; rótulo do ar sem lugar encolhe.
   Escala desta planta: ainda não informada pelo Arthur ("ESC. ?????"). O DXF é de terceiros: fora do repositório.
+- COMANDO ÚNICO (projeto.py, 23/12/2026): `python3 projeto.py planta.dxf --escala 1:50 --tues lista.json
+  --carimbo carimbo.json` (ou `--config casa.json`) roda DWG -> cotas -> pontos -> circuitos -> eletrodutos ->
+  entrada -> prancha e grava tudo em projetos/<nome>/ (fora do git: as plantas são de terceiros).
+  - RELATORIO.txt: o resumo e a lista CONFERIR. Etapa que não passa: PARA, diz por quê e guarda em etapas/.
+  - Não inventa: sem escala = "ESC. ?????" e sem cotas; sem lista de TUEs = só chuveiro, e avisa.
+  - `--janela` nas medidas do arquivo do arquiteto (AVA3: 100250 -8000 101900 -6350); ligar/bocas como antes.
+  - Para também: planta que já tem símbolos ADCE; QD sem lugar (em geral cômodos sem nome escrito).
+  - Unidade: vale a MAIOR que dá porta de 55 a 125 cm na layer de portas (ferragem tem arcos pequenos: o AVA3
+    era lido em metros); o cabeçalho só vale se alguma porta concordar com ele.
+  - Conferido: AVA3 (27.510 W, 109 s), casa de 3 quartos (182 s) e 750 x 1095 (~60 s; sem --ligar dá o mesmo
+    traçado) com os mesmos resultados das etapas uma a uma. Casa média: sai, com 2 grupos sem lugar e 12 encostos.
+  - Falta: categoria U e D (casa até 15 kW) — para na entrada, porque quadro e diagramas são só do trifásico.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

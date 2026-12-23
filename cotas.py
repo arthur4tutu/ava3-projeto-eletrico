@@ -23,25 +23,32 @@ import importar_planta as ip
 ESTILO, LAYER = "ModeloArthur", "COTAS"
 
 
-def preparar(caminho):
+def preparar(caminho, janela=None):
     """Cópia com a unidade certa e, se tudo estiver numa layer só, porta separada de parede."""
     doc = ezdxf.readfile(caminho)
     ms = doc.modelspace()
     porta = [e for e in ms.query("ARC") if not ip.layer_tem(e.dxf.layer, ip.CHAVES_PAREDE)]
-    raios = sorted(a.dxf.radius for a in porta)
+    if janela:
+        x1, y1, x2, y2 = janela
+        porta = [e for e in porta if x1 <= e.dxf.center.x <= x2 and y1 <= e.dxf.center.y <= y2]
+    porta = [e for e in porta if ip.layer_tem(e.dxf.layer, ("PORTA", "DOOR"))] or porta
     aviso = None
-    if raios:
-        # porta tem de 55 a 125 cm: é ela que diz a unidade, o cabeçalho do arquivo pode mentir
-        r = raios[len(raios) // 2]
-        cod = 6 if r < 5 else 5 if r < 200 else 4
-        if doc.header.get("$INSUNITS", 0) != cod:
-            nome = {6: "metros", 5: "centímetros", 4: "milímetros"}[cod]
+    # porta tem de 55 a 125 cm: é ela que diz a unidade, o cabeçalho do arquivo pode mentir. Conta quantos
+    # arcos dariam porta em cada unidade
+    conta = {cod: sum(0.54 * k <= e.dxf.radius <= 1.26 * k for e in porta) for cod, k in ((6, 1.0), (5, 100.0), (4, 1000.0))}
+    dito = doc.header.get("$INSUNITS", 0)
+    # ferragem e dobradiça têm arcos menores que a folha: vale a maior unidade que dá porta
+    cod = next((c for c in (4, 5, 6) if conta[c]), None)
+    if cod and not conta.get(dito):
+        nome = {6: "metros", 5: "centímetros", 4: "milímetros"}[cod]
+        if dito:
+            r = next(e.dxf.radius for e in porta if 0.54 <= e.dxf.radius / {6: 1.0, 5: 100.0, 4: 1000.0}[cod] <= 1.26)
             aviso = f"o arquivo diz outra unidade, mas a porta de raio {r:g} mostra que é em {nome}"
-            doc.header["$INSUNITS"] = cod
+        doc.header["$INSUNITS"] = cod
     uma_layer = not any(ip.layer_tem(e.dxf.layer, ip.CHAVES_PAREDE) for e in ms)
     m = {6: 1.0, 5: 100.0, 4: 1000.0}.get(doc.header.get("$INSUNITS", 0), 100.0)
     leitura = caminho
-    if uma_layer or aviso:
+    if uma_layer or doc.header.get("$INSUNITS", 0) != dito:
         if uma_layer:
             for e in ms:
                 folha = False
@@ -226,7 +233,7 @@ def estilo(doc, m, escala, texto_mm):
 
 
 def cotar(caminho, escala, janela=None, texto_mm=2.0, saida="saida", so_fora=False):
-    leitura, m, aviso = preparar(caminho)
+    leitura, m, aviso = preparar(caminho, janela)
     salas, corpo, caixa, exato = ler_casa(leitura, janela, m)
     doc = ezdxf.readfile(caminho)
     doc.header["$INSUNITS"] = {1.0: 6, 100.0: 5, 1000.0: 4}[m]
@@ -383,5 +390,6 @@ if __name__ == "__main__":
     ap.add_argument("--texto-mm", type=float, default=2.0)
     ap.add_argument("--so-fora", action="store_true",
                     help="sem cotas por dentro dos cômodos: usar antes do projeto elétrico (menos poluição)")
+    ap.add_argument("--saida", default="saida")
     a = ap.parse_args()
-    cotar(a.dxf, float(a.escala.replace("/", ":").split(":")[1]), a.janela, a.texto_mm, so_fora=a.so_fora)
+    cotar(a.dxf, float(a.escala.replace("/", ":").split(":")[1]), a.janela, a.texto_mm, a.saida, a.so_fora)

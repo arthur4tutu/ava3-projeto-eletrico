@@ -2280,10 +2280,13 @@ def luzes_de_jardim(c, g, comodos, portas, divisas, tinta, tinta_janelas, ms, fi
     return na, nb, ne
 
 
-def _png_cad(dxf, destino, caixa, m):
+def _png_cad(dxf, destino, caixa, m, recorte=False):
     """Desenha o DXF gerado como no AutoCAD (fundo branco, linhas pretas, símbolos reais),
-    sem a layer de conferência das diagonais."""
+    sem a layer de conferência das diagonais. recorte=True: só a caixa pedida, sem vizinhos."""
+    import pathlib
     import matplotlib
+    from ezdxf.fonts import fonts
+    fonts.font_manager.scan_folder(pathlib.Path(__file__).parent / "fontes")
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from ezdxf.addons.drawing import RenderContext, Frontend
@@ -2291,10 +2294,19 @@ def _png_cad(dxf, destino, caixa, m):
     from ezdxf.addons.drawing.config import Configuration, BackgroundPolicy, ColorPolicy
     d = ezdxf.readfile(dxf)
     msp = d.modelspace()
+    for s in d.styles:
+        # só na imagem: a romans_pt tem Ã, Õ e ø (o AutoCAD usa a romans.shx dele)
+        if "ROMANS" in (s.dxf.font or "").upper() and "ARIAL" not in s.dxf.name.upper():
+            s.dxf.font = "romans_pt.lff"
     for lay_ in (LAYER_DIAGONAIS, ip.LAYER_DIVISAS):
         for e in list(msp.query(f'*[layer=="{lay_}"]')):
             msp.delete_entity(e)
     fig, ax = plt.subplots(figsize=(14, 14))
+    if recorte:
+        k_ = 14 / max(caixa[2] - caixa[0], caixa[3] - caixa[1])
+        fig.set_size_inches((caixa[2] - caixa[0]) * k_, (caixa[3] - caixa[1]) * k_)
+        ax.set_position([0, 0, 1, 1])
+        ax.axis("off")
     cfg = Configuration(background_policy=BackgroundPolicy.WHITE, color_policy=ColorPolicy.BLACK)
     Frontend(RenderContext(d), MatplotlibBackend(ax), config=cfg).draw_layout(msp, finalize=False)
     if caixa:
@@ -2304,7 +2316,12 @@ def _png_cad(dxf, destino, caixa, m):
     ax.set_aspect("equal")
     ax.set_xticks([])
     ax.set_yticks([])
-    fig.savefig(destino, dpi=130, bbox_inches="tight")
+    if recorte:
+        ax.set_xlim(caixa[0], caixa[2])
+        ax.set_ylim(caixa[1], caixa[3])
+        fig.savefig(destino, dpi=130)
+    else:
+        fig.savefig(destino, dpi=130, bbox_inches="tight")
     plt.close(fig)
 
 

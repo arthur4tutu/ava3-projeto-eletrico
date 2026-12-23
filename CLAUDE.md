@@ -527,6 +527,9 @@ arquivo dele) e descobre cômodos, áreas, perímetros, portas e janelas.
     `--ligar "CORREDOR>SALA DE ESTAR@BANHEIRO" --ligar "SALA DE ESTAR>HALL DE ENTRADA"`.
   - nome de cômodo não fica sobre parede. rapido.c: as contas de distância em C (sem gcc, numpy; mesmo
     resultado): casa de 3 quartos de 10 min para ~2 min, AVA3 ~1 min. AVA3 com o mesmo traçado.
+- ENTRADA NA PLANTA DE FORA (22/12/2026, mesma casa): 29.360 W = T2, 77,05 < 80 < 83,66, 4x#25t(16), eletroduto
+  1 1/4"; 19 circuitos em 15 costelas (A 9780 / B 9845 / C 9735). O lugar reservado e a figura do unifilar crescem
+  com o nº de circuitos (era fixo para os 17 do AVA3); as figuras saem sem o desenho vizinho e com Ã, Õ e ø.
 - Etapa 2 (pontos_na_planta.py): grava uma CÓPIA do DXF do arquiteto
   (<nome>_pontos.dxf) com luminária ADCE_LINCT no cruzamento das diagonais de cada
   cômodo e tomadas ADCE_TB_2P espalhadas nas paredes, na quantidade da previsão,

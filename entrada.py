@@ -400,7 +400,8 @@ def main():
     ms = doc.modelspace()
     q = [t.dxf.insert for t in ms.query(f'TEXT[layer=="{LAY}"]') if t.dxf.text == "QUADRO DE CARGAS"]
     se = [t.dxf.insert for t in ms.query(f'TEXT[layer=="{LAY}"]') if t.dxf.text == "SEM ESCALA"]
-    larg, alt = 980 * esc, 560 * esc
+    alt_u = max(560, 50 + 88.5 + 23.7 * len(circs) + 45)   # moldura do unifilar + título (cresce com os circuitos)
+    larg, alt = 980 * esc, alt_u * esc
     ini = (q[0].x, se[0].y - 30 * esc) if q and se else (0, 0)
     ox, oy = lugar_livre(doc, m, ini[0], ini[1], larg=larg, alt=alt)
     f = Folha(doc, (ox, oy), esc)
@@ -422,8 +423,8 @@ def main():
     open(base + "_entrada.txt", "w", encoding="utf-8").write("\n".join(rel) + "\n")
     doc.saveas(base + "_entrada.dxf")
     from pontos_na_planta import _png_cad
-    for nome, (a, b, c, d) in (("unifilar", (0, -560, 660, 0)), ("trifilar", (720, -520, 980, 0))):
-        _png_cad(base + "_entrada.dxf", f"{base}_{nome}.png", (*f.p(a, b), *f.p(c, d)), m)
+    for nome, (a, b, c, d) in (("unifilar", (0, -alt_u, 660, 0)), ("trifilar", (720, -520, 980, 0))):
+        _png_cad(base + "_entrada.dxf", f"{base}_{nome}.png", (*f.p(a, b), *f.p(c, d)), m, recorte=True)
     print(f"Salvo: {base}_entrada.dxf, _entrada.txt, _unifilar.png e _trifilar.png")
 
 

@@ -1,0 +1,27 @@
+{
+ "_leia": "Planta de 750 x 1095 (Arthur, 23/12/2026: 'voce que decide oq colocar'). Escolha do Claude: 12000 BTU em cada quarto; 18000 na sala, aberta com a cozinha (25,8 m2 x 600 BTU/m2 = 15.480).",
+ "chuveiros": "todos",
+ "tues": [
+  {
+   "comodo": "QUARTO 01",
+   "tipo": "ar",
+   "btu": 12000
+  },
+  {
+   "comodo": "QUARTO 02",
+   "tipo": "ar",
+   "btu": 12000
+  },
+  {
+   "comodo": "SALA DE ESTAR E JANTAR",
+   "tipo": "ar",
+   "btu": 18000
+  },
+  {
+   "comodo": "LAVANDERIA",
+   "tipo": "maquina",
+   "W": 600,
+   "V": 127
+  }
+ ]
+}

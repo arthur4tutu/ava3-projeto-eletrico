@@ -29,7 +29,28 @@ python3 -m pip install -r requirements.txt
 (em algumas distribuições Linux é preciso acrescentar `--break-system-packages` ou usar um
 ambiente virtual)
 
-## Usar
+## Da planta do arquiteto à prancha (comando único)
+
+```
+python3 projeto.py planta.dxf --escala 1:50 --tues casas/planta750_tues.json --carimbo casas/planta750_carimbo.json
+```
+Lê os cômodos da planta (.dxf ou .dwg) e entrega em `projetos/<nome>/` a prancha A1 (PDF e DXF), o quadro de
+cargas, o memorial e o `RELATORIO.txt`, com a lista do que conferir. `--tues` é a lista de equipamentos do
+cliente e `--carimbo` os dados da folha; o que faltar sai como `?????`. A planta original nunca é alterada.
+
+A planta precisa ter o nome escrito dentro de cada cômodo. Por enquanto a prancha só sai para entrada
+trifásica (acima de 15 kW). O projeto tem de ser conferido e assinado por um responsável técnico habilitado.
+
+## Testes
+
+```
+python3 testes/testar.py
+```
+Roda o projeto completo no AVA3 e na casa média (uns 2 minutos), refaz as contas de cada circuito e compara
+pontos, circuitos, entrada e conflitos com `testes/referencia/`. Mudou de propósito? Confira as diferenças e
+rode com `--atualizar`.
+
+## Usar com a casa descrita num arquivo
 
 ```
 python3 projeto_eletrico.py                        # casa de teste (casas/casa_teste.json)
@@ -104,6 +125,7 @@ condutores carregados (Norma EDP ES no CLAUDE.md), e a conferência passa a ser 
 | `casas/` | arquivos das casas (JSON) |
 | `fiacao.py`, `conectar_eletrodutos.py` | traçado dos eletrodutos e da fiação |
 | `criar_casa_teste.py`, `simbolos.py`, `casa_layout.py` | prancha, planta, blocos e utilitários de desenho |
+| `testes/` | teste automático do comando único, com os resultados de referência |
 | `verificar_*.py`, `mover_letras_retorno.py` | conferências do desenho |
 | `render_png.py` | PNG de conferência |
 | `CLAUDE.md`, `LEIA-ME.md`, `HANDOFF.md` | regras do trabalho AVA3 e histórico do desenvolvimento |

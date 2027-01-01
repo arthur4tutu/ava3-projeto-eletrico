@@ -28,7 +28,7 @@ import sys
 import unicodedata
 
 import ezdxf
-from shapely.geometry import LineString, Point, box
+from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
 # palavras que identificam cada coisa no nome da layer (sem acento, maiúsculo)
@@ -41,6 +41,11 @@ CHAVES_NAO_PAREDE = ("MOVE", "MOBIL", "FURN", "SOFA", "ELETRODOM", "SANIT", "LOU
                      "PAISAG", "TELHADO", "COTA", "DIM", "HATCH", "VEGET", "PISO",
                      "ELETRODUTO", "TUBULACAO", "ELTEX", "ELAUX", "LEGENDA", "CARIMBO",
                      "MOLDURA", "QUADRO")
+# contorno fechado de varanda/calçada/deck: dá a forma certa da área aberta que tem nome
+CHAVES_PISO_EXTERNO = ("PAVE", "PORCH", "DECK", "PATIO", "VARANDA", "CALCADA")
+LAYER_DIVISAS = "CONFERENCIA DIVISAS"   # divisas já decididas, gravadas na cópia (não imprime)
+DIVISAS = []
+PISOS = []   # contornos lidos (preenchido pelo ler)
 CHAVES_TEXTO = ("TEXTO", "TEXT", "NOME", "AMBIENTE", "A-ANNO", "ROOM")
 
 # nomes de cômodo conhecidos (para separar o nome do cômodo de outros textos)
@@ -52,6 +57,27 @@ COMODOS_CONHECIDOS = (
     "GOURMET", "LAZER", "ESCADA", "TERRACO", "ENTRADA", "VESTIBULO",
 )
 
+# planta com nomes em inglês (a 1ª expressão que combinar vale): nome em português
+TRADUCAO = (
+    (r"(PRIMARY|MASTER|EN-?SUITE).*BATH|ENSUITE", "BANHEIRO SUÍTE"),
+    (r"HALF BATH|POWDER", "LAVABO"),
+    (r"BATH|RESTROOM|TOILET", "BANHEIRO"),
+    (r"(PRIMARY|MASTER) (BED|SUITE)", "SUÍTE"),
+    (r"HALLWAY|CORRIDOR|BEDROOM HALL", "CORREDOR"),
+    (r"BED ?ROOM *(\d*)", "QUARTO"),
+    (r"CLOSET|WARDROBE", "CLOSET"),
+    (r"FOYER|ENTRY|ENTRANCE", "HALL DE ENTRADA"),
+    (r"LIVING|FAMILY ROOM|GREAT ROOM", "SALA DE ESTAR"),
+    (r"DINING", "SALA DE JANTAR"),
+    (r"KITCHEN", "COZINHA"),
+    (r"LAUNDRY|UTILITY|MUD ?ROOM", "LAVANDERIA"),
+    (r"GARAGE\b|CARPORT", "GARAGEM"),
+    (r"PORCH|VERANDA|BALCONY|PATIO|DECK", "VARANDA"),
+    (r"PANTRY", "DESPENSA"),
+    (r"OFFICE|STUDY", "ESCRITÓRIO"),
+    (r"BACKYARD|GARDEN|YARD", "JARDIM"),
+)
+
 ABERTURA_SEM_PORTA_MAX = 3.50   # m: vão sem porta até isso pode virar divisa (só entre nomes diferentes)
 ABERTURA_PONTA_PONTA_MAX = 1.20  # m: vão entre duas pontas de parede (porta sem arco)
 AREA_MIN_COMODO = 1.0           # m²: espaço menor que isso não é cômodo
@@ -61,6 +87,46 @@ ESPESSURA_MAX_PAREDE = 0.40     # m
 def sem_acento(s):
     return "".join(c for c in unicodedata.normalize("NFD", s)
                    if unicodedata.category(c) != "Mn").upper()
+
+
+def ZONA(nome):
+    n = sem_acento(nome).upper()
+    if any(k in n for k in ("QUARTO", "SUITE", "DORM")):
+        return "intimo"
+    if any(k in n for k in ("BANH", "WC", "LAVABO", "CIRC", "CORRED", "HALL", "COZ", "SERV",
+                            "LAVAND", "COPA")):
+        return "molhado"
+    if any(k in n for k in ("SALA", "JANTAR", "ESTAR", "GARAG", "VARAND", "TV")):
+        return "social"
+    return None
+
+
+def traduzir(nome):
+    n = sem_acento(nome)
+    for exp, pt in TRADUCAO:
+        r = re.search(exp, n)
+        if r:
+            num = r.group(1) if pt == "QUARTO" and r.groups() else ""
+            return f"{pt} {num}".strip()
+    return nome
+
+
+def medida_escrita(textos, x, y, m):
+    """Área (m²) que o arquiteto escreveu embaixo do nome: "5,24 x 5,08 m" ou "26,6 m²"."""
+    achou = {}
+    for t in textos:
+        dx, dy = abs(t[1] - x) / m, (y - t[2]) / m
+        if dx > 0.6 or not 0 < dy < 0.9:
+            continue
+        s = sem_acento(t[0]).replace(",", ".")
+        r = re.fullmatch(r"(\d+\.\d+) ?[X×] ?(\d+\.\d+) ?M?", s)
+        if r:
+            achou.setdefault("medidas", (dy, float(r.group(1)) * float(r.group(2))))
+        r = re.fullmatch(r"(?:A ?= ?|AREA ?[=:] ?)?(\d+(?:\.\d+)?) ?M[2²]", s)
+        if r and dy < achou.get("area", (9,))[0]:
+            achou["area"] = (dy, float(r.group(1)))
+    v = achou.get("medidas") or achou.get("area")
+    return v[1] if v else None
 
 
 def layer_tem(nome, chaves):
@@ -115,9 +181,15 @@ def ler(caminho, janela=None, layer_paredes=None):
         return janela is None or (janela[0] <= x <= janela[2] and janela[1] <= y <= janela[3])
 
     paredes, janelas, portas, textos, batentes, vasos, outras = [], [], [], [], [], [], []
+    PISOS.clear()
+    DIVISAS.clear()
     for e in ms:
         lay = e.dxf.layer
         t = e.dxftype()
+        if lay == LAYER_DIVISAS:
+            if t == "LINE":
+                DIVISAS.append(LineString([(e.dxf.start.x, e.dxf.start.y), (e.dxf.end.x, e.dxf.end.y)]))
+            continue
         if layer_paredes:
             eh_parede = lay in layer_paredes
         else:
@@ -142,6 +214,10 @@ def ler(caminho, janela=None, layer_paredes=None):
             if dentro(p.x, p.y):
                 textos.append((texto_de(e), p.x, p.y, lay, alt))
             continue
+        if t == "LWPOLYLINE" and e.closed and layer_tem(lay, CHAVES_PISO_EXTERNO):
+            pts = [(q[0], q[1]) for q in e.get_points()]
+            if len(pts) >= 3 and all(dentro(*q) for q in pts):
+                PISOS.append(Polygon(pts).buffer(0))
         if eh_parede:
             for a, b in segmentos(e):
                 if dentro(*a) or dentro(*b):
@@ -167,6 +243,7 @@ def ler(caminho, janela=None, layer_paredes=None):
 
 
 def montar(caminho, janela=None, layer_paredes=None):
+    USADOS.clear()
     doc, paredes, janelas, arcos, textos, batentes, vasos, outras = ler(caminho, janela, layer_paredes)
     if not paredes:
         sys.exit("Nenhuma parede encontrada. Use --layer-paredes com o nome da layer das paredes.")
@@ -212,21 +289,35 @@ def montar(caminho, janela=None, layer_paredes=None):
             seg = LineString([(c.x, c.y), (q.x, q.y)])
             # o vão: a ponta encosta no batente e o meio do raio está livre (não corre
             # colado na parede, como a folha aberta encostada)
-            ponta = Point(q.x, q.y).distance(tinta_paredes) / m
+            # o vão fechado termina no OUTRO batente: passando 6 cm da ponta já é parede.
+            # A folha aberta termina no ar (ou encostada de lado numa parede).
+            ux, uy = (q.x - c.x) / seg.length, (q.y - c.y) / seg.length
+            alem = Point(q.x + ux * 0.06 * m, q.y + uy * 0.06 * m).distance(tinta_paredes) / m
             meio = LineString([seg.interpolate(0.2, normalized=True),
                                seg.interpolate(0.8, normalized=True)])
             colado = meio.intersection(perto).length / meio.length
-            cand.append((ponta + colado, seg, q))
+            cand.append((alem + colado, seg, q))
         cand.sort(key=lambda t: t[0])
         _, seg, q = cand[0]
+        qa = cand[1][2]                       # ponta da folha ABERTA (lado do giro)
         fechos.append(seg)
-        portas.append({"dobradica": (c.x, c.y), "ponta": (q.x, q.y), "largura": r})
+        portas.append({"dobradica": (c.x, c.y), "ponta": (q.x, q.y), "largura": r,
+                       "aberta": (qa.x, qa.y)})
+
+    # portão (2 a 7 m): linha comprida da layer de portas com as DUAS pontas na parede
+    perto = tinta_paredes.buffer(0.05 * m)
+    for a, b in batentes:
+        seg = LineString([a, b])
+        if 2.0 * m <= seg.length <= 7.0 * m and perto.contains(Point(a)) and perto.contains(Point(b)):
+            fechos.append(seg)
 
     # 2) janelas: as linhas da esquadria fecham o vão na parede
     linhas_janela = [LineString(s) for s in janelas if s[0] != s[1]]
 
     # 3) passagens sem porta (até 1,20 m) entre duas pontas de parede viram divisa
     passagens = _passagens(linhas, tinta_paredes, m)
+    if DIVISAS:
+        passagens = [unary_union(DIVISAS)]      # as etapas seguintes usam a mesma divisão
 
     tinta = unary_union([tinta_paredes]
                         + [f.buffer(tol, cap_style=2) for f in fechos]
@@ -251,13 +342,16 @@ def montar(caminho, janela=None, layer_paredes=None):
     # 6) nome de cada cômodo: texto do arquiteto dentro do espaço
     nomes = _juntar_linhas([t for t in textos
                             if sem_acento(t[0]) and len(t[0]) <= 30
-                            and not re.match(r"^(A\s*=|AREA\s*=|\d)", sem_acento(t[0]))])
+                            and not re.match(r"^(A\s*=|AREA\s*=|\d(?!-CAR|\d* CAR))", sem_acento(t[0]))])
+    nomes = [(traduzir(s), x, y) for s, x, y in nomes]
     nomes = [(s, x, y) for s, x, y in nomes if any(k in sem_acento(s) for k in COMODOS_CONHECIDOS)]
 
     comodos = []
     borda = casca.exterior.buffer(tol * 2)
     for p in livres:
         dentro = [(s, x, y) for s, x, y in nomes if p.contains(Point(x, y))]
+        if dentro and all(any(q.contains(Point(x, y)) for q in PISOS) for _, x, y in dentro):
+            continue          # varanda/calçada: a forma vem do contorno do piso (abaixo)
         # vaso sanitário num canto sem nome de banheiro = banheiro que o arquiteto não
         # escreveu (ex.: banheiro da suíte do AVA3)
         for vx, vy in vasos:
@@ -280,8 +374,22 @@ def montar(caminho, janela=None, layer_paredes=None):
             if len(nms) == 1:
                 comodos.append({"nome": nms[0][0], "geo": peca, "rotulo": nms[0][1:]})
                 continue
-            for sn, x, y, parte in _dividir(peca, nms):
+            escrita = {(x, y): medida_escrita(textos, x, y, m) for _, x, y in nms}
+            # quinas na coordenada EXATA da parede no DXF (o polígono tem folga de 1,5 cm)
+            vert = [q for s_ in paredes for q in s_]
+            quinas = [min(vert, key=lambda v: math.dist(v, q)) for q in _quinas(peca)]
+            for sn, x, y, parte in _dividir(peca, nms, escrita, m, quinas):
                 comodos.append({"nome": sn, "geo": parte, "rotulo": (x, y), "dividido": True})
+
+    for q in PISOS:
+        g = q.difference(tinta.buffer(tol))
+        g = max(getattr(g, "geoms", [g]), key=lambda z: z.area)
+        # volta a encostar na face da parede (a folga acima é só para separar os espaços)
+        g = g.buffer(tol, join_style=2).intersection(q)
+        g = max(getattr(g, "geoms", [g]), key=lambda z: z.area).simplify(0.02 * m)
+        dono = [n for n in nomes if g.contains(Point(n[1], n[2]))]
+        if len(dono) == 1 and g.area / m ** 2 >= AREA_MIN_COMODO:
+            comodos.append({"nome": dono[0][0], "geo": g, "rotulo": dono[0][1:]})
 
     # 7) origem no canto de baixo à esquerda da casa, tudo em metros
     xmin = min(c["geo"].bounds[0] for c in comodos)
@@ -317,8 +425,23 @@ def montar(caminho, janela=None, layer_paredes=None):
             "rotulo": M(*c["rotulo"]) if c.get("rotulo") else M(g.representative_point().x,
                                                                   g.representative_point().y),
             "dividido_sem_parede": bool(c.get("dividido")),
+            "area_escrita_m2": medida_escrita(textos, *c["rotulo"], m) if c.get("rotulo") else None,
             "previsao_nbr5410": previsao(nome, g.area / m ** 2, g.length / m),
         })
+    # espaço aberto: a linha da divisa também é passagem (por ela se entra no cômodo)
+    abertos = [c for c in comodos if c.get("dividido") and c.get("geo_final") is not None]
+    for i, a in enumerate(abertos):
+        for b in abertos[i + 1:]:
+            junto = a["geo_final"].buffer(0.01 * m, join_style=2).intersection(
+                b["geo_final"].buffer(0.01 * m, join_style=2))
+            for pedaco in getattr(junto, "geoms", [junto]):
+                if pedaco.is_empty or pedaco.geom_type != "Polygon":
+                    continue
+                x0, y0, x1, y1 = pedaco.bounds
+                if max(x1 - x0, y1 - y0) < 0.60 * m:
+                    continue
+                xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+                USADOS.append(LineString([(x0, ym), (x1, ym)] if x1 - x0 > y1 - y0 else [(xm, y0), (xm, y1)]))
     resultado = {
         "origem_dxf": os.path.basename(caminho),
         "unidade_dxf": {1.0: "m", 100.0: "cm", 1000.0: "mm"}.get(m, f"{m}/m"),
@@ -438,19 +561,88 @@ def _cortar_passagens(p, nomes, passagens, m):
             if len(partes) >= 2 and all(g for _, g in grupos) \
                     and sum(len(g) for _, g in grupos) == len(nms):
                 novas += [(q.buffer(0.005 * m, join_style=2), g) for q, g in grupos]
-                USADOS.append(corte.intersection(peca))
+                if corte.geom_type == "MultiLineString":
+                    USADOS.extend(DIVISAS)
+                else:
+                    USADOS.append(corte.intersection(peca))
             else:
                 novas.append((peca, nms))
         pecas = novas
     return pecas
 
 
-def _dividir(p, nomes):
+def _melhor_corte(p, a, b, meio, faz, g1, g2, escrita, m):
+    """Onde cortar entre dois grupos de nomes: onde as áreas batem com as que o arquiteto
+    escreveu. Sem medida escrita em todos, corta no meio."""
+    if not all(escrita.get((n[1], n[2])) for n in g1 + g2):
+        return meio
+    a1, a2 = (sum(escrita[(n[1], n[2])] for n in g) for g in (g1, g2))
+    melhor, passo = (float("inf"), meio), 0.02 * m
+    for i in range(1, int((b - a) / passo)):
+        c = a + i * passo
+        l1, l2 = faz(c)
+        erro = abs(p.intersection(l1).area / m ** 2 - a1) / a1 + abs(p.intersection(l2).area / m ** 2 - a2) / a2
+        melhor = min(melhor, (erro, c))
+    return melhor[1]
+
+
+def _area_exata(p, a, b, corte, faz, g1, g2, escrita, m):
+    """O arquiteto escreveu a área de cada cômodo e as duas batem até 1 %: a divisa é exatamente
+    ali (planta de 750 x 1095 do Arthur: cozinha 12,40 m² = 3,35 x 3,70). Senão, devolve None."""
+    if not all(escrita.get((n[1], n[2])) for n in g1 + g2):
+        return None
+    # sem o rebaixo dos vãos de passagem (30 cm em volta não cabem nele); lido 5 mm para dentro da face
+    cheio = p.buffer(0.005 * m, join_style=2)
+    bx0, by0, bx1, by1 = cheio.bounds
+    for k, (v, s) in enumerate(((bx0, 1), (by0, 1), (bx1, -1), (by1, -1))):
+        def lado(d):
+            q = [(v + s * d, by0), (v + s * d, by1)] if k % 2 == 0 else [(bx0, v + s * d), (bx1, v + s * d)]
+            return LineString(q).intersection(cheio).length
+        d = next((d for d in (i * 0.005 * m for i in range(1, 63)) if lado(d) >= 0.6 * lado(0.35 * m)), 0)
+        if d > 0.005 * m:
+            d -= 0.005 * m
+            tira = {0: (bx0, by0, bx0 + d, by1), 1: (bx0, by0, bx1, by0 + d),
+                    2: (bx1 - d, by0, bx1, by1), 3: (bx0, by1 - d, bx1, by1)}[k]
+            cheio = cheio.difference(box(*tira))
+    a1, a2 = (sum(escrita[(n[1], n[2])] for n in g) for g in (g1, g2))
+    melhor = (float("inf"), corte, 1.0)
+    for i in range(-50, 51):
+        c = corte + i * 0.001 * m
+        if a < c < b:
+            e1, e2 = (abs(cheio.intersection(l).area / m ** 2 / w - 1) for l, w in zip(faz(c), (a1, a2)))
+            melhor = min(melhor, (max(e1, e2), c, max(e1, e2)))
+    return melhor[1] if melhor[2] <= 0.01 else None
+
+
+def _quinas(p):
+    """Quinas onde uma parede termina dentro do espaço aberto (cantos reentrantes)."""
+    from shapely.geometry.polygon import orient
+    c = list(orient(p.simplify(1e-6), 1.0).exterior.coords)[:-1]
+    out = []
+    for i, (x, y) in enumerate(c):
+        (ax, ay), (bx, by) = c[i - 1], c[(i + 1) % len(c)]
+        if (x - ax) * (by - y) - (y - ay) * (bx - x) < 0:
+            out.append((x, y))
+    return out
+
+
+def _pela_parede(c, eixo, a, b, quinas, limites, m):
+    """Ajuste do Arthur (22/12/2026): a divisa segue a parede. Entre os nomes a e b, vale a linha
+    da parede que termina ali, ou a metade do que sobra depois dela até a parede da frente.
+    Só troca se ficar a até 40 cm do corte c."""
+    alinhado = [q[eixo] for q in quinas]
+    metade = [(v + lim) / 2 for v in alinhado for lim in limites]
+    cand = [v for v in alinhado + metade if a < v < b and abs(v - c) <= 0.40 * m]
+    return min(cand, key=lambda v: abs(v - c), default=c)
+
+
+def _dividir(p, nomes, escrita=None, m=1.0, quinas=None):
     """Espaço aberto com vários nomes: corta reto (na horizontal ou na vertical) no meio do
     maior vão entre os nomes, e repete em cada lado até sobrar um nome por pedaço."""
     if len(nomes) == 1:
         s, x, y = nomes[0]
         return [(s, x, y, p)]
+    quinas = _quinas(p) if quinas is None else quinas      # as do espaço inteiro
     xs = sorted(nomes, key=lambda t: t[1])
     ys = sorted(nomes, key=lambda t: t[2])
     gx = max((b[1] - a[1], i) for i, (a, b) in enumerate(zip(xs, xs[1:])))
@@ -458,20 +650,30 @@ def _dividir(p, nomes):
     bx0, by0, bx1, by1 = p.bounds
     if gx[0] >= gy[0]:
         i = gx[1]
-        c = (xs[i][1] + xs[i + 1][1]) / 2
-        lado1, lado2 = box(bx0, by0, c, by1), box(c, by0, bx1, by1)
         g1, g2 = xs[:i + 1], xs[i + 1:]
+
+        def faz(c):
+            return box(bx0, by0, c, by1), box(c, by0, bx1, by1)
+        a, b, eixo, limites = xs[i][1], xs[i + 1][1], 0, (bx0, bx1)
     else:
         i = gy[1]
-        c = (ys[i][2] + ys[i + 1][2]) / 2
-        lado1, lado2 = box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
         g1, g2 = ys[:i + 1], ys[i + 1:]
+
+        def faz(c):
+            return box(bx0, by0, bx1, c), box(bx0, c, bx1, by1)
+        a, b, eixo, limites = ys[i][2], ys[i + 1][2], 1, (by0, by1)
+    corte = _melhor_corte(p, a, b, (a + b) / 2, faz, g1, g2, escrita or {}, m)
+    exata = _area_exata(p, a, b, corte, faz, g1, g2, escrita or {}, m)
+    lado1, lado2 = faz(_pela_parede(corte, eixo, a, b, quinas, limites, m) if exata is None else exata)
     out = []
     for lado, g in ((lado1, g1), (lado2, g2)):
+        # tira a tirinha de milímetros que sobra ao longo da parede alinhada com o corte
         parte = p.intersection(lado)
+        limpa = parte.buffer(-0.02 * m, join_style=2).buffer(0.02 * m, join_style=2)
+        parte = limpa if not limpa.is_empty else parte
         if parte.geom_type != "Polygon":
             parte = max(getattr(parte, "geoms", [parte]), key=lambda q: q.area)
-        out += _dividir(parte, g)
+        out += _dividir(parte, g, escrita, m, quinas)
     return out
 
 
@@ -573,7 +775,9 @@ def main():
     print(f"{len(resultado['comodos'])} cômodos, {len(resultado['portas'])} portas:")
     for c in resultado["comodos"]:
         obs = "  (dividido sem parede)" if c["dividido_sem_parede"] else ""
-        print(f"  {c['nome']:<22} {c['area_m2']:7.2f} m²   perímetro {c['perimetro_m']:6.2f} m{obs}")
+        esc = c.get("area_escrita_m2")
+        conf = f"   escrito {esc:6.2f} ({(c['area_m2'] / esc - 1) * 100:+.0f} %)" if esc else ""
+        print(f"  {c['nome']:<22} {c['area_m2']:7.2f} m²   perímetro {c['perimetro_m']:6.2f} m{conf}{obs}")
     print("\nPrevisão de cargas (NBR 5410, regras do curso):")
     print(f"  {'CÔMODO':<22} {'ILUM.':>6}  TUGs")
     tot_l = tot_t = 0

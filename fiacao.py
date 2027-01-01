@@ -18,6 +18,8 @@ com a fonte) desde o planejamento, e a spline é gravada com os pontos de ajuste
 de controle que o AutoCAD calcularia (a curva no DXF é a planejada).
 """
 import math
+
+import numpy as np
 from itertools import combinations
 
 from ezdxf.math import fit_points_to_cad_cv
@@ -99,6 +101,9 @@ def seg_no_ret(p, q, r):
 def tbox(s, x, y, h, align):
     """Caixa REAL do texto (mesma regra de casa_layout.caixa_texto), antes de escrevê-lo."""
     wd = largura_texto(s, h, ESTILO_TXT, _DOC[0])
+    if ESTILO_TXT.upper() == "ROMANS":
+        # mesma medida do conferidor (largura REAL da ROMANS no AutoCAD do Arthur)
+        wd = max(wd, largura_romans(s, h, ESTILO_TXT, _DOC[0]))
     x1 = {"ml": x, "mc": x - wd / 2, "mr": x - wd}[align]
     base = y - h / 2
     return (x1, base - (0.29 * h if any(c in _DESCE for c in s) else 0.0),
@@ -145,39 +150,126 @@ def _gap(a, b):
 PRE = 12.0   # acima disso (maior folga usada = 10 cm) não precisa da distância exata
 
 
+def _carregar_c():
+    """Compila o rapido.c uma vez (pasta temporária) e devolve a biblioteca, ou None."""
+    import ctypes
+    import hashlib
+    import os
+    import shutil
+    import subprocess
+    import tempfile
+    try:
+        fonte = os.path.join(os.path.dirname(os.path.abspath(__file__)), "rapido.c")
+        gcc = shutil.which("gcc")
+        if not gcc or os.environ.get("SEM_C"):
+            return None
+        marca = hashlib.sha1(open(fonte, "rb").read()).hexdigest()[:12]
+        pasta = tempfile.mkdtemp()
+        lib = os.path.join(pasta, f"rapido_{marca}.so")
+        subprocess.run([gcc, "-O3", "-shared", "-fPIC", "-o", lib, fonte, "-lm"], check=True,
+                       capture_output=True)
+        c = ctypes.CDLL(lib)
+        dp = np.ctypeslib.ndpointer(dtype=np.float64, flags="C_CONTIGUOUS")
+        c.d_poli.argtypes = [dp, ctypes.c_int, dp, ctypes.c_int, dp, ctypes.c_int]
+        c.d_poli.restype = ctypes.c_double
+        c.algum_no_ret.argtypes = [dp, ctypes.c_int, dp]
+        c.algum_perto.argtypes = [dp, ctypes.c_int, dp, ctypes.c_double]
+        return c
+    except Exception:
+        return None
+
+
+_C = _carregar_c()
+_ARR = {}
+
+
+def _arr_segs(segs):
+    """Lista de segmentos -> matriz (n,4), guardada enquanto a lista não cresce."""
+    k = id(segs)
+    v = _ARR.get(k)
+    if v is None or v[0] is not segs or v[1] != len(segs):
+        v = (segs, len(segs), np.array([(p[0], p[1], q[0], q[1]) for p, q in segs], dtype=np.float64)
+             .reshape(-1, 4))
+        _ARR[k] = v
+    return v[2]
+
+
+def algum_no_ret(segs, r):
+    """Algum segmento da lista passa pelo retângulo r?"""
+    if _C is None:
+        return any(seg_no_ret(p, q, r) for p, q in segs)
+    a = _arr_segs(segs)
+    return bool(_C.algum_no_ret(a, len(a), np.array(r, dtype=np.float64)))
+
+
+def algum_perto(segs, a, b, lim):
+    """Algum segmento da lista está a menos de lim do segmento a-b?"""
+    if _C is None:
+        return any(d_seg_seg(a, b, p, q) < lim for p, q in segs)
+    m = _arr_segs(segs)
+    return bool(_C.algum_perto(m, len(m), np.array([a[0], a[1], b[0], b[1]], dtype=np.float64), lim))
+
+
+def _segs_np(P):
+    a = np.asarray(P, dtype=float)[:, :2]
+    return a[:-1], a[1:]
+
+
+def _d_segs(a, b, c, d):
+    """Menor distância entre os segmentos a-b (n) e c-d (m), 0 se algum par se cruza. Mesma conta
+    do d_seg_seg, em numpy: todos os pares de uma vez (~20x mais rápido)."""
+    ab, cd = b - a, d - c                                   # (n,2) (m,2)
+
+    def lado(p, v, q):                                       # produto vetorial v x (q - p)
+        return v[..., 0] * (q[..., 1] - p[..., 1]) - v[..., 1] * (q[..., 0] - p[..., 0])
+    A, B, AB = a[:, None], b[:, None], ab[:, None]
+    C, D, CD = c[None], d[None], cd[None]
+    if ((lado(A, AB, C) * lado(A, AB, D) < 0) & (lado(C, CD, A) * lado(C, CD, B) < 0)).any():
+        return 0.0
+
+    def pt_seg(p, o, v):
+        L2 = (v * v).sum(-1)
+        t = np.clip(((p - o) * v).sum(-1) / np.where(L2 == 0, 1.0, L2), 0.0, 1.0)
+        w = p - (o + t[..., None] * v)
+        return (w * w).sum(-1).min()
+    return math.sqrt(min(pt_seg(A, C, CD), pt_seg(B, C, CD), pt_seg(C, A, AB), pt_seg(D, A, AB)))
+
+
 def d_poli(P, Q, fora_de=()):
     """Menor distância entre duas polilinhas, ignorando trechos dentro das zonas (centro, raio)."""
     g = _gap(_cx(P), _cx(Q))
     if g > PRE:
         return g
-    def ok(p):
-        return all(math.dist(p, c) > r for c, r in fora_de)
-    sp = [(a, b) for a, b in zip(P, P[1:]) if ok(a) and ok(b)]
-    sq = [(a, b) for a, b in zip(Q, Q[1:]) if ok(a) and ok(b)]
-    best = 1e9
-    for a, b in sp:
-        for c, d in sq:
-            if min(a[0], b[0]) - best > max(c[0], d[0]) or min(c[0], d[0]) - best > max(a[0], b[0]):
-                continue
-            if min(a[1], b[1]) - best > max(c[1], d[1]) or min(c[1], d[1]) - best > max(a[1], b[1]):
-                continue
-            best = min(best, d_seg_seg(a, b, c, d))
-    return best
+    if _C is not None:
+        A, B_ = np.array([(p[0], p[1]) for p in P], dtype=np.float64), np.array([(p[0], p[1]) for p in Q], dtype=np.float64)
+        z = np.array([(c_[0], c_[1], r_) for c_, r_ in fora_de] or [(0, 0, 0)], dtype=np.float64)
+        v = _C.d_poli(A, len(A), B_, len(B_), z, len(fora_de))
+        if v >= 0:
+            return v
+    a, b = _segs_np(P)
+    c, d = _segs_np(Q)
+    for (cx_, cy_), r in fora_de:
+        k = (np.hypot(a[:, 0] - cx_, a[:, 1] - cy_) > r) & (np.hypot(b[:, 0] - cx_, b[:, 1] - cy_) > r)
+        a, b = a[k], b[k]
+        k = np.hypot(c[:, 0] - cx_, c[:, 1] - cy_) > r
+        k &= np.hypot(d[:, 0] - cx_, d[:, 1] - cy_) > r
+        c, d = c[k], d[k]
+        if not len(a) or not len(c):
+            return 1e9
+    return _d_segs(a, b, c, d)
 
 
 def d_poli_ret(P, r):
     g = _gap(_cx(P), r)
     if g > PRE:
         return g
-    best = 1e9
-    cantos = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3])]
-    lados = list(zip(cantos, cantos[1:] + cantos[:1]))
-    for a, b in zip(P, P[1:]):
-        if seg_no_ret(a, b, r):
-            return 0.0
-        for c, d in lados:
-            best = min(best, d_seg_seg(a, b, c, d))
-    return best
+    if any(seg_no_ret(a, b, r) for a, b in zip(P, P[1:])):
+        return 0.0
+    cantos = [(r[0], r[1]), (r[2], r[1]), (r[2], r[3]), (r[0], r[3]), (r[0], r[1])]
+    if _C is not None:
+        A, B_ = np.array([(p[0], p[1]) for p in P], dtype=np.float64), np.array(cantos, dtype=np.float64)
+        return _C.d_poli(A, len(A), B_, 5, np.zeros((1, 3)), 0)
+    return _d_segs(*_segs_np(P), *_segs_np(cantos))
 
 
 def _unit(v):
@@ -287,7 +379,7 @@ class Fiacao:
         if curvas:
             f = 1.5  # folga: eletroduto não encosta em texto nem em bloco de risquinhos
             rf = (ret[0] - f, ret[1] - f, ret[2] + f, ret[3] + f)
-            if any(seg_no_ret(p, q, rf) for p, q in self.segs):
+            if algum_no_ret(self.segs, rf):
                 return False
         return True
 
@@ -620,7 +712,7 @@ class Fiacao:
         tentativas = 0
         while total and tentativas < 60:
             melhorou = False
-            for bid in sorted(ruins):
+            for bid in sorted(ruins, key=lambda k: self._centro(uso[k][0])):
                 for a in range(1, len(opcoes[bid])):
                     if idx.get(bid, 0) == a:
                         continue
@@ -673,12 +765,74 @@ class Fiacao:
         return itens, largura, ret, rets
 
     def grupo(self, B, clusters, dentro_de=None, dono=None):
-        itens, largura, rel, rets = self._layout(clusters)
+        """Grupo de risquinhos numa fileira; 5+ circuitos sem lugar: em 2 fileiras (9+: até
+        4), de cima para baixo na ordem dos números, ligadas por um traço na ponta de onde sai o raminho."""
+        for nf in range(1, 1 + (4 if len(clusters) >= 9 else 2 if len(clusters) >= 5 else 1)):
+            por = -(-len(clusters) // nf)
+            if self._grupo(B, [clusters[k:k + por] for k in range(0, len(clusters), por)], dentro_de, dono):
+                if nf > 1 and not self.ensaio:
+                    print(f"  grupo em {nf} fileiras: {[c[0] for c in clusters]}")
+                return True
+        if not self.ensaio:
+            self.falhas += 1
+            print(f"  ! sem lugar livre para o grupo {[c[0] for c in clusters]}")
+        return False
+
+    @property
+    def grupos_ret(self):
+        """[(caixa do grupo, raminho)] dos grupos já postos."""
+        return self.__dict__.setdefault("_grupos_ret", [])
+
+    ensaio = False       # True = só procura o lugar, não desenha
+
+    def encaixar_grupos(self, grupos, tentativas=14, so_ensaio=False):
+        """Desenha todos os grupos [(curva B, clusters)]. A ordem importa (quem vem antes
+        pega o lugar): ensaia sem desenhar, põe os que ficaram sem lugar na frente e repete;
+        no fim desenha com a melhor ordem. Devolve quantos ficaram sem lugar."""
+        def rodar(ordem):
+            n_o, n_t, n_g = len(self.obst), len(self.textos), len(self.grupos_ret)
+            falhos = [k for k in ordem if not self.grupo(grupos[k][0], grupos[k][1], dono=id(grupos[k][0]))]
+            if self.ensaio:
+                del self.obst[n_o:], self.textos[n_t:], self.grupos_ret[n_g:]
+            return falhos
+        ordem, vistas, melhor = list(range(len(grupos))), set(), None
+        self.ensaio = True
+        for _ in range(tentativas):
+            if tuple(ordem) in vistas:
+                break
+            vistas.add(tuple(ordem))
+            falhos = rodar(ordem)
+            nota = (len(falhos), sum(len(grupos[k][1]) for k in falhos))
+            if melhor is None or nota < melhor[0]:
+                melhor = (nota, list(ordem))
+            if not falhos:
+                break
+            ordem = falhos + [k for k in ordem if k not in falhos]
+        self.ensaio = False
+        if so_ensaio:
+            return melhor[0][0]
+        return len(rodar(melhor[1]))
+
+    def _grupo(self, B, fileiras, dentro_de=None, dono=None):
+        clusters = [c for fl in fileiras for c in fl]
+        partes = [self._layout(fl) for fl in fileiras]
+        largura = max(pt[1] for pt in partes)
+        passo_y = 2 * H_TICK + 3 + H_NUM + H_BIT + 2.5     # altura de uma fileira + folga
+        # a base do raminho é a da fileira de baixo (dy = 0); as outras ficam em cima
+        partes = [(it, (len(partes) - 1 - k) * passo_y, rl, rs)
+                  for k, (it, _, rl, rs) in enumerate(partes)]
+        rets = [(r[0], r[1] + dy, r[2], r[3] + dy) for _, dy, _, rs in partes for r in rs]
+        rel = (min(q[2][0] for q in partes), min(q[2][1] + q[1] for q in partes),
+               max(q[2][2] for q in partes), max(q[2][3] + q[1] for q in partes))
         # 1ª passada: os lugares de sempre; 2ª (só se a 1ª não achou): mais pontos ao longo da
         # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
                      (9, 14, 20, 28, 38, 50, 65, 80)),
                     (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
+        # 3ª (só grupo GRANDE, 8+ circuitos, que não coube): raminho até 1,30 m, ainda no
+        # mesmo cômodo e sem atravessar parede (tronco cheio em circulação pequena)
+        if len(clusters) >= 8:
+            passadas.append((tuple(k / 50 for k in range(3, 48)), (95, 110, 130)))
         # raminho como no AVA3: sai da ponta da base inclinado (~65° com a horizontal), seguindo
         # para fora da base, até encostar no eletroduto. Só se não couber assim, usa a normal.
         ang = math.radians(65)
@@ -692,9 +846,24 @@ class Fiacao:
                 for lado in (1, -1):        # base para a direita ou esquerda do ponto
                     yield cp[0] + sg * nx * dist, cp[1] + sg * ny * dist, lado, False
 
+        real = self.segs_curva.get(dono) or []
+
+        def na_curva(p):
+            """Ponto da curva REAL desenhada mais perto de p: o raminho encosta nela sem
+            passar (a curva calculada difere alguns milímetros da spline do AutoCAD)."""
+            melhor = (1.5, p)
+            for a, b in real:
+                L2 = (b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2
+                if not L2:
+                    continue
+                u = max(0.0, min(1.0, ((p[0] - a[0]) * (b[0] - a[0]) + (p[1] - a[1]) * (b[1] - a[1])) / L2))
+                q_ = (a[0] + u * (b[0] - a[0]), a[1] + u * (b[1] - a[1]))
+                melhor = min(melhor, (math.dist(p, q_), q_))
+            return melhor[1]
+
         for inclinado, t, dist in ((i, t, dist) for i in (True, False) for ts, ds in passadas
                                    for t in ts for dist in ds):
-            cp = B(t)
+            cp = na_curva(B(t))
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))
             L = math.dist(p_, q) or 1
@@ -704,6 +873,11 @@ class Fiacao:
                     if inc != inclinado:
                         continue
                     if True:
+                        if getattr(self, "polir", False):
+                            # raminho quase paralelo ao eletroduto parece continuação dele
+                            cz = abs((bx - cp[0]) * (q[1] - p_[1]) - (by - cp[1]) * (q[0] - p_[0]))
+                            if cz < 0.42 * L * (math.dist(cp, (bx, by)) or 1):
+                                continue
                         ox = bx if lado > 0 else bx - largura
                         ret = (ox + rel[0], by + rel[1], ox + rel[2], by + rel[3])
                         ponta = (bx, by)
@@ -712,12 +886,27 @@ class Fiacao:
                         lider = (cp, ponta)
                         if any(seg_no_ret(cp, ponta, o) for o, _ in self.textos):
                             continue
+                        # nem corta nome de cômodo ou etiqueta de ponto
+                        if getattr(self, "polir", False) and \
+                                any(seg_no_ret(cp, ponta, o) for o in self.lider_evita()):
+                            continue
+                        # nem corta outro GRUPO (a caixa inteira, não só os textos dele), e a
+                        # caixa deste não cai em cima do raminho de outro
+                        if any(seg_no_ret(cp, ponta, o) for o, _ in self.grupos_ret) or \
+                                any(seg_no_ret(a_, b_, ret) for _, (a_, b_) in self.grupos_ret):
+                            continue
+                        # nem passa por cima de símbolo (bolinha do interruptor, tomada, luz):
+                        # o começo, encostado no próprio eletroduto, não conta
+                        m1 = (cp[0] + 0.12 * (bx - cp[0]), cp[1] + 0.12 * (by - cp[1]))
+                        if any(seg_no_ret(m1, ponta, b_["ret"]) for b_ in getattr(self, "blocos", [])
+                               if not dentro_ret(cp, (b_["ret"][0] - 2, b_["ret"][1] - 2,
+                                                      b_["ret"][2] + 2, b_["ret"][3] + 2))):
+                            continue
                         # raminho reto: não cruza nem encosta em NENHUM outro eletroduto
-                        if any(d_seg_seg(cp, ponta, p, q) < 1.0
-                               for k, sg in self.segs_curva.items() if k != dono for p, q in sg):
+                        if any(algum_perto(sg, cp, ponta, 1.0) for k, sg in self.segs_curva.items() if k != dono):
                             continue
                         # nem passa sobre o arco/folha de uma porta
-                        if any(d_seg_seg(cp, ponta, p, q) < 1.0 for p, q in self.segs_portas):
+                        if algum_perto(self.segs_portas, cp, ponta, 1.0):
                             continue
                         # nem atravessa parede: o grupo fica no mesmo cômodo do trecho
                         # (só vale sair da parede onde o próprio trecho corre por dentro dela)
@@ -729,19 +918,22 @@ class Fiacao:
                             m0 = (cp[0] + 0.15 * (bx - cp[0]), cp[1] + 0.15 * (by - cp[1]))
                             if any(d_seg_seg(m0, ponta, p, q) < 1.0 for p, q in self.segs_curva[dono]):
                                 continue
-                        self._desenhar_grupo(itens, largura, ox, by, lider)
+                        for it, dy, _, _ in () if self.ensaio else partes:
+                            self._desenhar_grupo(it, largura, ox, by + dy, lider if dy == 0 else None)
+                        if len(partes) > 1 and not self.ensaio:
+                            self.d.line((bx, by), (bx, by + partes[0][1]), LAY).dxf.color = AMARELO
                         self.obst.append(ret)
+                        self.grupos_ret.append((ret, lider))
                         for r in rets:
                             self.textos.append(((ox + r[0], by + r[1], ox + r[2], by + r[3]), "grp"))
                         return True
-        self.falhas += 1
-        print(f"  ! sem lugar livre para o grupo {[c[0] for c in clusters]}")
         return False
 
     def _desenhar_grupo(self, itens, largura, ox, oy, lider):
         def ln(x1, y1, x2, y2):
             self.d.line((ox + x1, oy + y1), (ox + x2, oy + y2), LAY).dxf.color = AMARELO
-        self.d.line(lider[0], lider[1], LAY).dxf.color = AMARELO
+        if lider:
+            self.d.line(lider[0], lider[1], LAY).dxf.color = AMARELO
         ln(0, 0, largura, 0)
         for num, bitola, ticks, letra, xs in itens:
             for tk, x in zip(ticks, xs):

@@ -1,0 +1,10 @@
+{
+  "_leia": "Casa de 3 quartos (teste em planta de fora). BTU escolhido pelo Claude com autorização do Arthur (22/12/2026).",
+  "chuveiros": "todos",
+  "tues": [
+    {"comodo": "SUÍTE", "tipo": "ar", "btu": 12000},
+    {"comodo": "QUARTO 2", "tipo": "ar", "btu": 12000},
+    {"comodo": "QUARTO 3", "tipo": "ar", "btu": 12000},
+    {"comodo": "SALA DE ESTAR", "tipo": "ar", "btu": 18000}
+  ]
+}

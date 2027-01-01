@@ -150,7 +150,12 @@ def caixa_texto(e):
     base = {0: y, 1: y, 2: y - h / 2, 3: y - h}[valign]
     y1 = base - (0.29 * h if any(c in _DESCE for c in s) else 0.0)
     y2 = base + h * (1.25 if any(c in _ACENTO for c in s) else 1.0)
-    rot = math.radians(e.dxf.get("rotation", 0.0))
+    rot_g = e.dxf.get("rotation", 0.0)
+    if (e.dxf.get("text_generation_flag", 0) & 6) == 6:
+        # "de trás para frente" + "de cabeça para baixo" = girar 180°: com rotação 180 o
+        # texto aparece NORMAL no AutoCAD (nomes de cômodo do arquiteto no AVA3)
+        rot_g += 180.0
+    rot = math.radians(rot_g % 360.0)
     if abs(rot) < 1e-9:
         return (x0, y1, x0 + w, y2)
     c, sn = math.cos(rot), math.sin(rot)
@@ -159,6 +164,39 @@ def caixa_texto(e):
               for a, b in ((x0, y1), (x0 + w, y1), (x0 + w, y2), (x0, y2))]
     return (min(p[0] for p in cantos), min(p[1] for p in cantos),
             max(p[0] for p in cantos), max(p[1] for p in cantos))
+
+
+def caixa_texto_real(e):
+    """Caixa do TEXT com a largura REAL da ROMANS do AutoCAD (largura_romans). A caixa_texto
+    mede com a fonte estreita e, no nome do cômodo (h 18), dava ~40 % a menos: grupo de
+    risquinhos e eletroduto passavam por cima do nome no AutoCAD."""
+    r = caixa_texto(e)
+    estilo = e.dxf.get("style", "Standard") or "Standard"
+    fonte = ""
+    try:
+        if e.doc is not None and estilo in e.doc.styles:
+            fonte = (e.doc.styles.get(estilo).dxf.get("font", "") or "").lower()
+    except Exception:
+        pass
+    if estilo.upper() != "ROMANS" and "romans" not in fonte:
+        # só a ROMANS tem a largura medida e calibrada no AutoCAD do Arthur (no AVA3 o
+        # STANDARD também usa romans.shx: mesma largura)
+        return r
+    try:
+        wr = largura_romans(e.dxf.text, e.dxf.height, estilo, e.doc)
+    except Exception:
+        return r
+    w = r[2] - r[0]
+    rot_g = e.dxf.get("rotation", 0.0) + (180.0 if (e.dxf.get("text_generation_flag", 0) & 6) == 6 else 0.0)
+    if wr <= w or min(rot_g % 360.0, 360.0 - rot_g % 360.0) > 1e-6:
+        return r
+    extra = wr - w
+    h = e.dxf.get("halign", 0)
+    if h in (1, 4):
+        return (r[0] - extra / 2, r[1], r[2] + extra / 2, r[3])
+    if h == 2:
+        return (r[0] - extra, r[1], r[2], r[3])
+    return (r[0], r[1], r[2] + extra, r[3])
 
 
 def ponto_texto(e):

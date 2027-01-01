@@ -1,0 +1,10 @@
+{
+  "_leia": "Lista de TUEs do contratante (AVA3). chuveiros: \"todos\" (padrão), \"nenhum\" ou lista de cômodos. Ar: btu 12000/18000 viram W pela Tab. 06 EDP; outro BTU precisa de \"W\". Outras TUEs: W e V obrigatórios.",
+  "chuveiros": "todos",
+  "tues": [
+    {"comodo": "JANTAR", "tipo": "ar", "btu": 18000},
+    {"comodo": "GARAGEM", "tipo": "ar", "btu": 12000, "qtd": 2},
+    {"comodo": "SUITE", "tipo": "ar", "btu": 12000},
+    {"comodo": "COZINHA", "tipo": "maquina", "W": 600, "V": 127}
+  ]
+}

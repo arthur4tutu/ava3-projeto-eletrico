@@ -41,6 +41,15 @@ cliente e `--carimbo` os dados da folha; o que faltar sai como `?????`. A planta
 A planta precisa ter o nome escrito dentro de cada cômodo. Por enquanto a prancha só sai para entrada
 trifásica (acima de 15 kW). O projeto tem de ser conferido e assinado por um responsável técnico habilitado.
 
+## Testes
+
+```
+python3 testes/testar.py
+```
+Roda o projeto completo no AVA3 e na casa média (uns 2 minutos), refaz as contas de cada circuito e compara
+pontos, circuitos, entrada e conflitos com `testes/referencia/`. Mudou de propósito? Confira as diferenças e
+rode com `--atualizar`.
+
 ## Usar com a casa descrita num arquivo
 
 ```
@@ -116,6 +125,7 @@ condutores carregados (Norma EDP ES no CLAUDE.md), e a conferência passa a ser 
 | `casas/` | arquivos das casas (JSON) |
 | `fiacao.py`, `conectar_eletrodutos.py` | traçado dos eletrodutos e da fiação |
 | `criar_casa_teste.py`, `simbolos.py`, `casa_layout.py` | prancha, planta, blocos e utilitários de desenho |
+| `testes/` | teste automático do comando único, com os resultados de referência |
 | `verificar_*.py`, `mover_letras_retorno.py` | conferências do desenho |
 | `render_png.py` | PNG de conferência |
 | `CLAUDE.md`, `LEIA-ME.md`, `HANDOFF.md` | regras do trabalho AVA3 e histórico do desenvolvimento |

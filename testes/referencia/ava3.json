@@ -1,0 +1,994 @@
+{
+ "pontos": [
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 100799.2,
+   "y": -6786.3
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 100864.2,
+   "y": -6770.6
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "tue",
+   "W": 5400,
+   "circ": 12,
+   "bloco": "ADCE_TA_2PT",
+   "x": 100929.7,
+   "y": -6740.8
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 10,
+   "bloco": "ADCE_TB_2P",
+   "x": 100798.7,
+   "y": -6714.7
+  },
+  {
+   "comodo": "BANHO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 100961.4,
+   "y": -7025.5
+  },
+  {
+   "comodo": "BANHO",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 101009.2,
+   "y": -6908.0
+  },
+  {
+   "comodo": "BANHO",
+   "tipo": "tue",
+   "W": 5400,
+   "circ": 11,
+   "bloco": "ADCE_TA_2PT",
+   "x": 101074.7,
+   "y": -6876.1
+  },
+  {
+   "comodo": "BANHO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 9,
+   "bloco": "ADCE_TB_2P",
+   "x": 101074.7,
+   "y": -6978.6
+  },
+  {
+   "comodo": "CIRC.",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 100884.7,
+   "y": -7130.5
+  },
+  {
+   "comodo": "CIRC.",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 101064.3,
+   "y": -7040.5
+  },
+  {
+   "comodo": "CIRC.",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 100973.6,
+   "y": -7085.5
+  },
+  {
+   "comodo": "CIRC.",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 101032.5,
+   "y": -7039.0
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 101099.5,
+   "y": -6684.0
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 101131.9,
+   "y": -7025.5
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 101089.2,
+   "y": -6684.0
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "luz",
+   "W": 220,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 101264.2,
+   "y": -6800.1
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tue",
+   "W": 600,
+   "circ": 17,
+   "bloco": "ADCE_TM_2P",
+   "x": 101441.7,
+   "y": -6974.8
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 8,
+   "bloco": "ADCE_TB_2P",
+   "x": 101086.7,
+   "y": -6750.1
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 8,
+   "bloco": "ADCE_TB_2P",
+   "x": 101086.7,
+   "y": -6955.3
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 7,
+   "bloco": "ADCE_TB_2P",
+   "x": 101403.9,
+   "y": -6572.3
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 7,
+   "bloco": "ADCE_TB_2P",
+   "x": 101441.7,
+   "y": -6729.7
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 8,
+   "bloco": "ADCE_TB_2P",
+   "x": 101441.7,
+   "y": -6864.9
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 100999.2,
+   "y": -7794.1
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "luz",
+   "W": 220,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 100739.2,
+   "y": -7647.3
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tue",
+   "W": 1690,
+   "circ": 14,
+   "bloco": "ADCE_TA_2PT",
+   "x": 100479.2,
+   "y": -7647.8
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tue",
+   "W": 1690,
+   "circ": 15,
+   "bloco": "ADCE_TA_2PT",
+   "x": 100766.9,
+   "y": -7489.8
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 100479.2,
+   "y": -7524.3
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 100479.2,
+   "y": -7733.3
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 100999.2,
+   "y": -7565.0
+  },
+  {
+   "comodo": "GARAGEM",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 100999.2,
+   "y": -7653.8
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 101122.6,
+   "y": -7424.8
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "luz",
+   "W": 220,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 101264.2,
+   "y": -7232.6
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "qd",
+   "W": 0,
+   "circ": null,
+   "bloco": "Adce_QDG-E",
+   "x": 101084.0,
+   "y": -7307.9
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "tue",
+   "W": 2570,
+   "circ": 13,
+   "bloco": "ADCE_TA_2PT",
+   "x": 101441.7,
+   "y": -7377.2
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101086.7,
+   "y": -7374.7
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101344.7,
+   "y": -7427.3
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101386.0,
+   "y": -7427.3
+  },
+  {
+   "comodo": "JANTAR",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101441.7,
+   "y": -7131.3
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ARANDELA_EXT",
+   "x": 100715.4,
+   "y": -6426.9
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ARANDELA_EXT",
+   "x": 101197.9,
+   "y": -6426.9
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "BALIZADOR_PISO",
+   "x": 100549.4,
+   "y": -6544.1
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "BALIZADOR_PISO",
+   "x": 100699.8,
+   "y": -6544.1
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "BALIZADOR_PISO",
+   "x": 100850.1,
+   "y": -6544.1
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "BALIZADOR_PISO",
+   "x": 101000.5,
+   "y": -6544.1
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "BALIZADOR_PISO",
+   "x": 101027.9,
+   "y": -6628.3
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ESPETO_JARDIM",
+   "x": 100502.5,
+   "y": -6455.2
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ESPETO_JARDIM",
+   "x": 100502.5,
+   "y": -6631.5
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ESPETO_JARDIM",
+   "x": 101410.9,
+   "y": -6455.2
+  },
+  {
+   "comodo": "NÃO TEM COBERTURA - AREA VERDE",
+   "tipo": "jardim",
+   "W": 70,
+   "circ": 3,
+   "bloco": "ESPETO_JARDIM",
+   "x": 101410.9,
+   "y": -6531.5
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 100799.9,
+   "y": -7207.2
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "int+tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TM-IT1P",
+   "x": 100479.2,
+   "y": -7319.3
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "luz",
+   "W": 160,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 100619.2,
+   "y": -7282.3
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100478.2,
+   "y": -7189.3
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100692.7,
+   "y": -7475.8
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100760.2,
+   "y": -7308.0
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 100972.0,
+   "y": -7145.5
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "int+tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TM-IT1P",
+   "x": 100774.2,
+   "y": -7363.9
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 100924.2,
+   "y": -7310.1
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TM_2P",
+   "x": 100785.5,
+   "y": -7324.8
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TM_2P",
+   "x": 101074.2,
+   "y": -7254.9
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 101171.7,
+   "y": -7789.8
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "luz",
+   "W": 220,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 101226.7,
+   "y": -7639.8
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101012.2,
+   "y": -7531.9
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101012.2,
+   "y": -7595.7
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101356.7,
+   "y": -7437.8
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 101441.2,
+   "y": -7477.3
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 100787.6,
+   "y": -7022.4
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "int+tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TM-IT1P",
+   "x": 100479.2,
+   "y": -6974.8
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "luz",
+   "W": 160,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 100631.7,
+   "y": -6874.8
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "tue",
+   "W": 1690,
+   "circ": 16,
+   "bloco": "ADCE_TA_2PT",
+   "x": 100478.7,
+   "y": -6843.2
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100478.7,
+   "y": -6932.2
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100513.1,
+   "y": -6674.3
+  },
+  {
+   "comodo": "SUÍTE",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 100784.7,
+   "y": -6715.0
+  }
+ ],
+ "circuitos": [
+  {
+   "n": 1,
+   "tipo": "Iluminação",
+   "comodos": [
+    "GARAGEM",
+    "SALA",
+    "JANTAR",
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 880,
+   "fio": 1.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "B",
+   "fase": "C"
+  },
+  {
+   "n": 2,
+   "tipo": "Iluminação",
+   "comodos": [
+    "QUARTO 1",
+    "QUARTO 2",
+    "CIRC.",
+    "BANHO",
+    "BANHEIRO",
+    "SUÍTE"
+   ],
+   "V": 127,
+   "W": 720,
+   "fio": 1.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "B",
+   "fase": "A"
+  },
+  {
+   "n": 3,
+   "tipo": "Iluminação externa",
+   "comodos": [
+    "NÃO TEM COBERTURA - AREA VERDE"
+   ],
+   "V": 127,
+   "W": 770,
+   "fio": 1.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "B",
+   "fase": "C"
+  },
+  {
+   "n": 4,
+   "tipo": "TUG",
+   "comodos": [
+    "JANTAR",
+    "SALA"
+   ],
+   "V": 127,
+   "W": 800,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "B",
+   "fase": "A"
+  },
+  {
+   "n": 5,
+   "tipo": "TUG",
+   "comodos": [
+    "QUARTO 1",
+    "QUARTO 2",
+    "CIRC.",
+    "SUÍTE"
+   ],
+   "V": 127,
+   "W": 1200,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "B",
+   "fase": "C"
+  },
+  {
+   "n": 6,
+   "tipo": "TUG",
+   "comodos": [
+    "GARAGEM"
+   ],
+   "V": 127,
+   "W": 900,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "A"
+  },
+  {
+   "n": 7,
+   "tipo": "TUG",
+   "comodos": [
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 1200,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  },
+  {
+   "n": 8,
+   "tipo": "TUG",
+   "comodos": [
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 800,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  },
+  {
+   "n": 9,
+   "tipo": "TUG",
+   "comodos": [
+    "BANHO"
+   ],
+   "V": 127,
+   "W": 600,
+   "fio": 2.5,
+   "fca": 0.6,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  },
+  {
+   "n": 10,
+   "tipo": "TUG",
+   "comodos": [
+    "BANHEIRO"
+   ],
+   "V": 127,
+   "W": 600,
+   "fio": 2.5,
+   "fca": 0.6,
+   "Id": 10,
+   "curva": "C",
+   "fase": "C"
+  },
+  {
+   "n": 11,
+   "tipo": "TUE chuveiro",
+   "comodos": [
+    "BANHO"
+   ],
+   "V": 220,
+   "W": 5400,
+   "fio": 10.0,
+   "fca": 0.6,
+   "Id": 32,
+   "curva": "C",
+   "fase": "AB"
+  },
+  {
+   "n": 12,
+   "tipo": "TUE chuveiro",
+   "comodos": [
+    "BANHEIRO"
+   ],
+   "V": 220,
+   "W": 5400,
+   "fio": 10.0,
+   "fca": 0.6,
+   "Id": 32,
+   "curva": "C",
+   "fase": "BC"
+  },
+  {
+   "n": 13,
+   "tipo": "TUE ar 18000 BTU",
+   "comodos": [
+    "JANTAR"
+   ],
+   "V": 220,
+   "W": 2570,
+   "fio": 4.0,
+   "fca": 0.7,
+   "Id": 16,
+   "curva": "C",
+   "fase": "AC"
+  },
+  {
+   "n": 14,
+   "tipo": "TUE ar 12000 BTU",
+   "comodos": [
+    "GARAGEM"
+   ],
+   "V": 220,
+   "W": 1690,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "AC"
+  },
+  {
+   "n": 15,
+   "tipo": "TUE ar 12000 BTU",
+   "comodos": [
+    "GARAGEM"
+   ],
+   "V": 220,
+   "W": 1690,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "AC"
+  },
+  {
+   "n": 16,
+   "tipo": "TUE ar 12000 BTU",
+   "comodos": [
+    "SUÍTE"
+   ],
+   "V": 220,
+   "W": 1690,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "AB"
+  },
+  {
+   "n": 17,
+   "tipo": "TUE máq. lavar",
+   "comodos": [
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 600,
+   "fio": 2.5,
+   "fca": 0.7,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  }
+ ],
+ "tronco": {
+  "QD -> QUARTO 2": [
+   2,
+   5,
+   16
+  ],
+  "QUARTO 2 -> QUARTO 1": [
+   2,
+   5,
+   16
+  ],
+  "QUARTO 1 -> SUÍTE": [
+   2,
+   5,
+   16
+  ],
+  "QD -> JANTAR": [
+   1,
+   4,
+   6,
+   13,
+   14,
+   15
+  ],
+  "JANTAR -> SALA": [
+   1,
+   4,
+   6,
+   14,
+   15
+  ],
+  "SALA -> GARAGEM": [
+   1,
+   6,
+   14,
+   15
+  ],
+  "QD -> CIRC.": [
+   1,
+   2,
+   3,
+   5,
+   7,
+   8,
+   9,
+   10,
+   11,
+   12,
+   17
+  ],
+  "CIRC. -> BANHO": [
+   2,
+   9,
+   10,
+   11,
+   12
+  ],
+  "BANHO -> BANHEIRO": [
+   2,
+   10,
+   12
+  ],
+  "CIRC. -> COZINHA": [
+   1,
+   3,
+   7,
+   8,
+   17
+  ]
+ },
+ "entrada": {
+  "categoria": "T2",
+  "conta": "72,20 < 80 < 83,66  OK"
+ },
+ "conflitos": {
+  "grupos sem lugar": 0,
+  "caixas com mais de 8 bocas": 0,
+  "sem bitola na tabela": 0,
+  "encostos dos eletrodutos": 2,
+  "textos em conflito na prancha": 0
+ }
+}

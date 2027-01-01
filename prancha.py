@@ -19,6 +19,7 @@ import sys
 import ezdxf
 from ezdxf import bbox
 from ezdxf.enums import TextEntityAlignment as AL
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 # o casa_layout lê o .json da linha de comando como arquivo de casa: esconde o do carimbo dele
 _ARGS, sys.argv = sys.argv, sys.argv[:1]

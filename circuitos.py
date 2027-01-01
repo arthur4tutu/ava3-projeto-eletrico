@@ -29,6 +29,7 @@ import unicodedata
 
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as AL
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 APP = "AVA3PONTO"
 V = 127

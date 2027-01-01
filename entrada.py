@@ -19,6 +19,7 @@ from collections import Counter
 
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as AL
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 FCT = 0.94
 # Norma EDP ES (CLAUDE.md): categoria, carga até (W), disjuntor, polos, entrada mm², terra mm²

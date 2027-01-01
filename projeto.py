@@ -90,6 +90,7 @@ def repetir(opcao, valores):
 def projetar(planta, op, pasta, nome, rel, conferir):
     import ezdxf
     from ezdxf import bbox
+    import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
     etapas = os.path.join(pasta, "etapas")
     dxf = os.path.join(etapas, nome + ".dxf")
     if planta.lower().endswith(".dwg"):

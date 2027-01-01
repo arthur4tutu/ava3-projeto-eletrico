@@ -9,6 +9,7 @@ Uso:  python3 tirar_eletrica.py referencia/AVA3_RESIDENCIAL_2026_ARTHUR.dxf /tmp
 import sys
 
 import ezdxf
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 LAYERS = {"ELETRODUTOS", "PONTOS EXTERNOS", "ELTEX00", "ELTEX01", "PONTOS ELÉTRICOS", "ELAUX00",
           "ELAUX01", "ELAUX02", "SIMBOLO ELETRICO", "SIMBOLOS ELÉTRICOS", "ELETRICA",

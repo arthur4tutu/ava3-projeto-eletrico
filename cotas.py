@@ -15,6 +15,7 @@ import sys
 import tempfile
 
 import ezdxf
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 from shapely.geometry import LineString
 from shapely.ops import unary_union
 

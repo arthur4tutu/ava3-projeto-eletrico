@@ -15,6 +15,7 @@ import matplotlib.pyplot as plt
 from ezdxf.addons.drawing import Frontend, RenderContext
 from ezdxf.addons.drawing.config import BackgroundPolicy, Configuration, ColorPolicy
 from ezdxf.addons.drawing.matplotlib import MatplotlibBackend
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 import casa
 from casa_layout import OUT, SAIDA

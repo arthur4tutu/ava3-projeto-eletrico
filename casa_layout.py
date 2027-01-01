@@ -11,6 +11,7 @@ import os
 import ezdxf
 from ezdxf.enums import TextEntityAlignment
 from ezdxf.fonts import fonts
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 
 import casa
 
@@ -104,7 +105,6 @@ _ACENTO = set("ÁÀÂÃÄÉÈÊËÍÌÎÏÓÒÔÕÖÚÙÛÜ")
 # romans.shx por uma fonte diferente (no Linux DejaVu; no Windows outra mais larga) e o
 # mesmo JSON dava desenhos diferentes — no Windows a conferência falhava.
 FONTE_MEDIDA = "DejaVuSansCondensed.ttf"
-fonts.font_manager.scan_folder(__import__("pathlib").Path(PASTA) / "fontes")
 _FONTES = {}
 # Largura REAL no AutoCAD: fontes/romans.lff é a Roman Simplex de Hershey (a mesma desenhada
 # pelo romans.shx do AutoCAD; versão do LibreCAD, domínio público + GPLv2). Use onde o texto

@@ -21,6 +21,7 @@ import argparse
 import math
 
 import ezdxf
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -1848,7 +1849,6 @@ def _largura_romans(s, h):
         if not _ROMANS:
             from ezdxf.fonts import fonts
             import pathlib
-            fonts.font_manager.scan_folder(pathlib.Path(__file__).parent / "fontes")
             _ROMANS.append(fonts.make_font("romans.lff", 1.0))
         return _ROMANS[0].text_width(s) * h * 1.35
     except Exception:
@@ -2416,7 +2416,6 @@ def _png_cad(dxf, destino, caixa, m, recorte=False):
     import pathlib
     import matplotlib
     from ezdxf.fonts import fonts
-    fonts.font_manager.scan_folder(pathlib.Path(__file__).parent / "fontes")
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from ezdxf.addons.drawing import RenderContext, Frontend

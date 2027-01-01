@@ -24,6 +24,7 @@ import os
 from itertools import combinations
 
 import ezdxf
+import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 from shapely.geometry import LineString, Point
 from shapely.geometry import box as sbox
 from shapely.ops import unary_union

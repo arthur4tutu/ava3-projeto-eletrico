@@ -9,8 +9,8 @@ AVA3, para freelance e para o portfólio.
 |---|---|---|
 | 0. Proteger | tudo no `main` e testes automáticos | feita (PRs #15 e #16) |
 | 1. Organizar os `.md` | `CLAUDE.md` curto e `docs/regras/` | feita (PR #17) |
-| 2. Norma num lugar só | tabelas da NBR e da EDP em arquivo, por edição | neste PR |
-| 3. Reparos | lista abaixo | |
+| 2. Norma num lugar só | tabelas da NBR e da EDP em arquivo, por edição | feita (PR #18) |
+| 3. Reparos | item 1 neste PR |
 | 4. `--revisao` | a planta mudou: refaz só o necessário | |
 | 5. As built | prancha do que foi executado | |
 | 6. Reforma | levantamento do que já existe | |
@@ -18,7 +18,7 @@ AVA3, para freelance e para o portfólio.
 
 **Fase 3, em ordem**
 
-1. No máximo 4 circuitos por eletroduto e chuveiro em eletroduto próprio.
+1. ~~No máximo 4 circuitos por eletroduto e chuveiro em eletroduto próprio.~~ Feito.
 2. Queda de tensão por circuito.
 3. Casa até 15 kW (mono e bifásica).
 4. Cômodo com 3 luzes ou mais.

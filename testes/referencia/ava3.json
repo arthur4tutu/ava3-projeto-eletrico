@@ -671,7 +671,7 @@
    "V": 127,
    "W": 880,
    "fio": 1.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "B",
    "fase": "C"
@@ -690,7 +690,7 @@
    "V": 127,
    "W": 720,
    "fio": 1.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "B",
    "fase": "A"
@@ -704,7 +704,7 @@
    "V": 127,
    "W": 770,
    "fio": 1.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "B",
    "fase": "C"
@@ -719,7 +719,7 @@
    "V": 127,
    "W": 800,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "B",
    "fase": "A"
@@ -736,7 +736,7 @@
    "V": 127,
    "W": 1200,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "B",
    "fase": "C"
@@ -750,7 +750,7 @@
    "V": 127,
    "W": 900,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "A"
@@ -764,7 +764,7 @@
    "V": 127,
    "W": 1200,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "B"
@@ -778,7 +778,7 @@
    "V": 127,
    "W": 800,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "B"
@@ -792,7 +792,7 @@
    "V": 127,
    "W": 600,
    "fio": 2.5,
-   "fca": 0.6,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "B"
@@ -806,7 +806,7 @@
    "V": 127,
    "W": 600,
    "fio": 2.5,
-   "fca": 0.6,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "C"
@@ -820,7 +820,7 @@
    "V": 220,
    "W": 5400,
    "fio": 10.0,
-   "fca": 0.6,
+   "fca": 0.8,
    "Id": 32,
    "curva": "C",
    "fase": "AB"
@@ -834,7 +834,7 @@
    "V": 220,
    "W": 5400,
    "fio": 10.0,
-   "fca": 0.6,
+   "fca": 0.8,
    "Id": 32,
    "curva": "C",
    "fase": "BC"
@@ -848,7 +848,7 @@
    "V": 220,
    "W": 2570,
    "fio": 4.0,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 16,
    "curva": "C",
    "fase": "AC"
@@ -862,7 +862,7 @@
    "V": 220,
    "W": 1690,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "AC"
@@ -876,7 +876,7 @@
    "V": 220,
    "W": 1690,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "AC"
@@ -890,7 +890,7 @@
    "V": 220,
    "W": 1690,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "AB"
@@ -904,7 +904,7 @@
    "V": 127,
    "W": 600,
    "fio": 2.5,
-   "fca": 0.7,
+   "fca": 0.65,
    "Id": 10,
    "curva": "C",
    "fase": "B"
@@ -929,55 +929,48 @@
   "QD -> JANTAR": [
    1,
    4,
-   6,
-   13,
-   14,
-   15
+   13
   ],
   "JANTAR -> SALA": [
    1,
-   4,
-   6,
-   14,
-   15
+   4
   ],
-  "SALA -> GARAGEM": [
+  "QD -> GARAGEM": [
    1,
    6,
    14,
    15
   ],
   "QD -> CIRC.": [
-   1,
    2,
-   3,
    5,
-   7,
-   8,
    9,
-   10,
-   11,
-   12,
-   17
+   10
   ],
   "CIRC. -> BANHO": [
    2,
    9,
-   10,
+   10
+  ],
+  "BANHO -> BANHEIRO (1/2)": [
+   2,
+   10
+  ],
+  "QD -> COZINHA (1/2)": [
+   1,
+   3,
+   7
+  ],
+  "QD -> COZINHA (2/2)": [
+   8,
+   17
+  ],
+  "QD -> BANHO": [
    11,
    12
   ],
-  "BANHO -> BANHEIRO": [
-   2,
-   10,
+  "BANHO -> BANHEIRO (2/2)": [
    12
-  ],
-  "CIRC. -> COZINHA": [
-   1,
-   3,
-   7,
-   8,
-   17
   ]
  },
  "entrada": {
@@ -988,7 +981,9 @@
   "grupos sem lugar": 0,
   "caixas com mais de 8 bocas": 0,
   "sem bitola na tabela": 0,
-  "encostos dos eletrodutos": 2,
+  "risquinhos sobre parede": 0,
+  "etiquetas longe do interruptor": 2,
+  "encostos dos eletrodutos": 0,
   "textos em conflito na prancha": 0
  }
 }

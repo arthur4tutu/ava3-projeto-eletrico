@@ -37,7 +37,8 @@ V = 127
 LIMITE_W = 1270                       # 10 A x 127 V (decisão do Arthur)
 I0, FCT = normas.ate(normas.I0_2C, 10), normas.FCT        # circuitos da casa: até 10 mm²
 DISJ = [d for d in normas.DISJUNTORES if d <= 63]
-FCA_PADRAO, FCA_BANHEIRO = 0.70, 0.60
+# pior caso da regra dos eletrodutos (Arthur, 01/01/2027): 4 circuitos juntos; 2 chuveiros juntos
+FCA_PADRAO, FCA_CHUVEIRO = normas.fca(4), normas.fca(2)
 LAYER_TEXTO = "TEXTO ELETRICO"
 LAYER_QUADRO = "ELTEX00"
 
@@ -167,18 +168,18 @@ def dividir(pts):
             FCA_PADRAO, "B")
     # áreas molhadas (cozinha, serviço, garagem): só delas, curva C
     add("TUG", empacotar(por_comodo(tugs, lambda n: tem(n, MOLHADA))), 2.5, FCA_PADRAO, "C")
-    # banheiros: cada um no seu circuito, FCA 0,60, curva C (circuitos 10 e 12 do AVA3)
+    # banheiros: cada um no seu circuito, curva C (circuitos 10 e 12 do AVA3)
     for n in dict.fromkeys(p["comodo"] for p in tugs if tem(p["comodo"], BANHEIRO)):
-        add("TUG", empacotar(por_comodo(tugs, lambda x, n=n: x == n)), 2.5, FCA_BANHEIRO, "C")
+        add("TUG", empacotar(por_comodo(tugs, lambda x, n=n: x == n)), 2.5, FCA_PADRAO, "C")
 
-    # TUEs: cada uma no seu circuito, curva C. 220 V = bipolar (2 fases). Chuveiro com o
-    # FCA do banheiro (0,60), como no AVA3; ar e máquina com o FCA padrão.
+    # TUEs: cada uma no seu circuito, curva C. 220 V = bipolar (2 fases). Chuveiro em
+    # eletroduto próprio (FCA 0,80); ar e máquina com o FCA padrão.
     for p in [q for q in pts if q["tipo"] == "tue"]:
         sub = p.get("sub", "tue")
         nome = {"chuveiro": "TUE chuveiro", "ar": f"TUE ar {p.get('btu', '')} BTU".replace("  ", " "),
                 "maquina": "TUE máq. lavar"}.get(sub, f"TUE {sub}")
         circuitos.append({"tipo": nome, "comodos": [p["comodo"]], "pontos": [p], "fio_min": 2.5,
-                          "fca": FCA_BANHEIRO if sub == "chuveiro" else FCA_PADRAO, "curva": "C",
+                          "fca": FCA_CHUVEIRO if sub == "chuveiro" else FCA_PADRAO, "curva": "C",
                           "V": p.get("V", 127),
                           # chuveiro 5400 W: disjuntor 32 A 2P (CLAUDE.md, "Bitolas e circuitos
                           # já definidos") — 25 A ficaria a 98 % da carga

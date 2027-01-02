@@ -783,6 +783,8 @@ class Fiacao:
         """[(caixa do grupo, raminho)] dos grupos já postos."""
         return self.__dict__.setdefault("_grupos_ret", [])
 
+    raminho_max = 130    # comprimento máximo do raminho (cm)
+    raminho_extra = ()   # comprimentos a mais, para o grupo que não acha lugar limpo
     ensaio = False       # True = só procura o lugar, não desenha
 
     def encaixar_grupos(self, grupos, tentativas=14, so_ensaio=False):
@@ -828,7 +830,7 @@ class Fiacao:
         # curva e raminhos mais compridos — grupos grandes em cômodos pequenos
         passadas = [((0.5, 0.42, 0.58, 0.34, 0.66, 0.26, 0.74, 0.2, 0.8, 0.12, 0.88),
                      (9, 14, 20, 28, 38, 50, 65, 80)),
-                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80))]
+                    (tuple(k / 50 for k in range(3, 48)), (9, 14, 20, 28, 38, 50, 65, 80, *self.raminho_extra))]
         # 3ª (só grupo GRANDE, 8+ circuitos, que não coube): raminho até 1,30 m, ainda no
         # mesmo cômodo e sem atravessar parede (tronco cheio em circulação pequena)
         if len(clusters) >= 8:
@@ -862,7 +864,7 @@ class Fiacao:
             return melhor[1]
 
         for inclinado, t, dist in ((i, t, dist) for i in (True, False) for ts, ds in passadas
-                                   for t in ts for dist in ds):
+                                   for t in ts for dist in ds if dist <= self.raminho_max):
             cp = na_curva(B(t))
             q = B(min(t + 0.02, 1))
             p_ = B(max(t - 0.02, 0))

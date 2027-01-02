@@ -30,6 +30,9 @@ O texto completo de antes da limpeza está em `CLAUDE_ate_2027-01-01.md`. Se ele
 | 01/01/2027 | Só as fontes da pasta `fontes/` | no Windows a prancha parava no carimbo |
 | 01/01/2027 | No máximo 4 circuitos por eletroduto | Tab. 42: 11 circuitos = 0,50, e a conta não fecha |
 | 01/01/2027 | Chuveiro em eletroduto próprio | NBR 5410, 6.2.10.2: 10 mm² não anda com 1,5 e 2,5 |
+| 01/01/2027 | Cada eletroduto leva um pacote, direto do QD quando não cabe | empilhar lado a lado passaria de 8 bocas na CIRC. do AVA3 |
+| 01/01/2027 | Etiqueta colada no interruptor; risquinho nunca na parede | "entrando na parede / passando da parede, e identificação muito longe" |
+| 01/01/2027 | AVA3: QD - GARAGEM direto, pela laje do QUARTO 2 | aprovado pelo Arthur; pela sala passaria de 4 circuitos |
 | 01/01/2027 | Condomínio pelo enunciado; 4550 W descartado | confirmado pelo Arthur |
 | 01/01/2027 | QD a 1,50 m | as legendas antigas diziam 1,30 m |
 | 01/01/2027 | `CLAUDE.md` curto, regras em `docs/regras/` | 990 linhas com regras repetidas e contraditórias |

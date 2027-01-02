@@ -3,7 +3,7 @@
 **Objetivo:** ler a planta do arquiteto e gerar sozinho o projeto elétrico, no padrão do AVA3 do Arthur. Serve para o
 AVA3, para freelance e para o portfólio.
 
-**Situação:** vai da planta até a prancha A1 com um comando, no Linux e no Windows. Casas trifásicas, de 15 a 41 kW.
+**Situação:** vai da planta até a prancha A1 com um comando, no Linux e no Windows. Casas de qualquer carga até 41 kW.
 
 | Fase | O que entrega | Situação |
 |---|---|---|
@@ -20,7 +20,7 @@ AVA3, para freelance e para o portfólio.
 
 1. ~~No máximo 4 circuitos por eletroduto e chuveiro em eletroduto próprio.~~ Feito.
 2. ~~Queda de tensão por circuito.~~ Feito.
-3. Casa até 15 kW (mono e bifásica).
+3. ~~Casa até 15 kW (mono e bifásica).~~ Feito.
 4. Cômodo com 3 luzes ou mais.
 5. Textos da prancha do AVA3 e encostos da casa média.
 6. Símbolo do chuveiro sem tomada; conferência das 2 tomadas acima da bancada.

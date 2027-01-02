@@ -368,11 +368,11 @@ def main():
     base = a.dxf[:-len("_entrada.dxf")] if a.dxf.endswith("_entrada.dxf") else os.path.splitext(a.dxf)[0]
     dados = json.load(open(a.carimbo, encoding="utf-8")) if a.carimbo else {}
     circs = sorted(json.load(open(base + "_circuitos.json", encoding="utf-8")), key=lambda c: c["n"])
-    ent = entrada.entrada(sum(c["W"] for c in circs))
+    ent = entrada.entrada(circs)
     for c in circs:
         c["Ip"], c["Ic"] = c["W"] / c["V"], circuitos.I0[c["fio"]] * c["fca"] * circuitos.FCT
         c["por_fase"] = {k: c["W"] // len(c["fase"]) for k in c["fase"]}
-    carga = {k: sum(c["por_fase"].get(k, 0) for c in circs) for k in "ABC"}
+    carga = {k: sum(c["por_fase"].get(k, 0) for c in circs) for k in entrada.fases_de(circs)}
 
     doc, ref = ezdxf.readfile(a.dxf), ezdxf.readfile(REF)
     if circuitos.unidade_m(doc) != 100:

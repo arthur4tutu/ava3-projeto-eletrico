@@ -4,6 +4,7 @@
 |---|---|---|---|---|
 | **AVA3** (teste automático) | 17 | 27.510 W | 8940 / 9445 / 9125 | T2: 72,20 < 80 < 83,66 |
 | **Casa média** (teste automático) | 18 | 28.090 W | 9520 / 9100 / 9470 | T2: 73,72 < 80 < 83,66 |
+| **Casa teste** (teste automático) | 10 | 12.260 W | 6140 / 6120 | D: 51,63 < 63 < 63,92 |
 | **3 quartos** (site, em mm e em inglês) | 19 | 29.360 W | 9780 / 9845 / 9735 | T2: 77,05 < 80 < 83,66 |
 | **750 x 1095** (imagem do Arthur) | 13 | 17.630 W | 5690 / 5945 / 5995 | T1: 46,27 < 63 < 63,92 |
 
@@ -46,4 +47,4 @@ As duas últimas são de terceiros: o DXF não entra no repositório.
 ## Para fazer
 
 - **Lote 8,50 x 25 m:** só há imagem. O Social tem 43,21 m² = 640 W e precisa de 3 luzes ou mais.
-- **casa_teste (16,3 kW):** seria T1. `projeto_eletrico.py` não salva por causa do rótulo "AR 12000 BTU".
+- **casa_teste no `projeto_eletrico.py` antigo:** não salva por causa do rótulo "AR 12000 BTU". Pela ferramenta nova, sai como categoria D.

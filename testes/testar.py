@@ -41,6 +41,9 @@ CASAS = {
                          "--janela", "100250", "-8000", "101900", "-6350"]),
     "casa_media": dict(origem="saida/casa_media.dxf", layers_fora=("PRANCHA", "FORMATO", "QUADROS_E_CAIXAS"),
                        opcoes=["--duas-luzes", "SALA", "COZINHA"]),
+    # até 15 kW com chuveiro 220 V: entrada bifásica (categoria D)
+    "casa_teste": dict(origem="saida/casa_teste.dxf", layers_fora=("PRANCHA", "FORMATO", "QUADROS_E_CAIXAS"),
+                       opcoes=[]),
 }
 
 
@@ -162,6 +165,33 @@ def conferir_regras(r):
     return ruim
 
 
+def conferir_entrada():
+    """A menor categoria da EDP que serve, nos limites: (circuitos, fases esperadas, categoria)."""
+    import contextlib
+    import io
+    sys.path.insert(0, RAIZ)
+    import circuitos
+    import entrada
+    luz, ducha = (1000, 127), (5400, 220)
+    casos = [([luz] * 8, "A", "U"),                    # 8000 / 127 = 62,99 A < 63
+             ([luz] * 8 + [(100, 127)], "AB", "D"),    # 8100 / 127 = 63,78 A: não cabe na U
+             ([luz] * 2 + [ducha], "AB", "D"),         # 220 V não existe na U
+             ([luz] * 8 + [ducha], "AB", "D"),         # 24,55 + 31,50 = 56,05 A
+             ([luz] * 9 + [ducha], "ABC", "T1"),       # 24,55 + 39,37 = 63,92 A: não cabe na D
+             ([ducha] * 2 + [luz] * 4, "ABC", "T1"),   # D: 49,09 + 15,75 = 64,84 A, acima de 63
+             ([luz] * 16, "ABC", "T1")]                # 16 kW: acima da D
+    ruim = []
+    for pots, fases, cat in casos:
+        cs = [dict(n=i + 1, W=w, V=v, tipo="teste") for i, (w, v) in enumerate(pots)]
+        with contextlib.redirect_stdout(io.StringIO()):
+            circuitos.padrao(cs)
+        e = entrada.entrada(cs)
+        R, pos = entrada.espinha(cs)
+        if (entrada.fases_de(cs), e["cat"]) != (fases, cat) or not e["ok"] or len(pos) != len(cs):
+            ruim.append(f"{pots}: deu {entrada.fases_de(cs)} {e['cat']} I_P {e['Ip']:.2f}, o certo é {fases} {cat}")
+    return ruim
+
+
 def comparar_pontos(antes, agora):
     """Casa cada ponto com o mais perto do mesmo tipo e cômodo; o resto é novo, sumiu ou andou."""
     dif, livres = [], list(agora)
@@ -244,7 +274,9 @@ def main():
         r = executar([prog])
         falhou |= bool(r.returncode)
         print(f"\n{nome}: " + ("FALHOU\n" + r.stdout[-600:] if r.returncode else "certa"), end="")
-    print()
+    ruim = conferir_entrada()
+    falhou |= bool(ruim)
+    print("\ncategorias de entrada (U, D e T): " + ("FALHOU\n  " + "\n  ".join(ruim) if ruim else "certas"))
     for nome, (regras, dif) in zip(nomes, resultados):
         falhou |= bool(regras or dif)
         print(f"\n{nome}: " + ("FALHOU" if regras or dif else "referência atualizada" if a.atualizar else "igual"))

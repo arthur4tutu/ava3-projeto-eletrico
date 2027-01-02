@@ -206,13 +206,38 @@ def dimensionar(c):
     raise SystemExit(f"Circuito {c['n']}: nenhuma bitola até 10 mm² atende")
 
 
-def fases(circuitos):
+def padrao(circuitos):
+    """Nº de fases da casa: a menor categoria da EDP que serve (U, D ou T), com as fases já divididas.
+    U (fase + neutro) não tem 220 V; em U e D a fase mais carregada tem de dar I_P < disjuntor."""
+    from entrada import entrada
+    total, motivo = sum(c["W"] for c in circuitos), ""
+    for n in (1, 2, 3):
+        if n == 1 and any(c["V"] == 220 for c in circuitos):
+            motivo = "tem circuito de 220 V"
+            continue
+        carga = fases(circuitos, "ABC"[:n])
+        cats = [c for c in normas.CATEGORIAS if c[3] == n and total <= c[1]]
+        if n == 3:
+            break
+        if cats and len(circuitos) >= n:
+            e = entrada(circuitos)
+            if e["ok"]:
+                break
+            motivo = f"na {e['cat']}, I_P = {e['Ip']:.2f} A não fica abaixo de {e['Id']} A".replace(".", ",")
+    menor = next((c for c in normas.CATEGORIAS if total <= c[1]), None)
+    if menor and menor[3] < n:
+        print(f"Entrada: pela carga seria {menor[0]}, mas {motivo}: passa para {n} fases.")
+    return carga
+
+
+def fases(circuitos, nomes="ABC"):
     """127 V = fase-neutro (1 fase); 220 V = fase-fase (metade da potência em cada fase,
     como no quadro do caderno). Maior carga primeiro, sempre onde está mais leve."""
-    carga = {"A": 0, "B": 0, "C": 0}
+    carga = dict.fromkeys(nomes, 0)
+    pares = ("AB", "BC", "CA") if len(nomes) == 3 else ("AB",)
     for c in sorted(circuitos, key=lambda c: (-(c["V"] == 220), -c["W"])):
         if c["V"] == 220:
-            par = min(("AB", "BC", "CA"), key=lambda pq: (max(carga[pq[0]], carga[pq[1]]),
+            par = min(pares, key=lambda pq: (max(carga[pq[0]], carga[pq[1]]),
                                                          carga[pq[0]] + carga[pq[1]], pq))
             c["fase"] = "".join(sorted(par))
             c["por_fase"] = {par[0]: c["W"] // 2, par[1]: c["W"] - c["W"] // 2}
@@ -351,7 +376,7 @@ def quadro(doc, circuitos, carga, m, origem, fator=1.0):
     h = 9.0 * esc
     cols = [("CIRC.", 32), ("DESCRIÇÃO / LOCAL", 330), ("TENSÃO", 52), ("POT. (W)", 58),
             ("I_P (A)", 52), ("FIO (mm²)", 60), ("TERRA", 48), ("FCA", 40), ("I_C (A)", 52),
-            ("DISJ.", 55), ("A (W)", 50), ("B (W)", 50), ("C (W)", 50)]
+            ("DISJ.", 55)] + [(f"{k} (W)", 50) for k in carga]
     lin_h = 18 * esc
     x0, y0 = origem
     larg = sum(w for _, w in cols) * esc
@@ -359,25 +384,25 @@ def quadro(doc, circuitos, carga, m, origem, fator=1.0):
     for c in circuitos:
         locais = ", ".join(n.split(" - ")[-1].strip().title() for n in c["comodos"])
         desc = f"{c['tipo']} - {locais}"
-        fa = {k: str(c["por_fase"].get(k, "")) for k in "ABC"}
+        fa = {k: str(c["por_fase"].get(k, "")) for k in carga}
         linhas.append([str(c["n"]), desc, f"{c['V']} V", str(c["W"]),
                        f"{c['Ip']:.2f}".replace(".", ","), f"{c['fio']:g}".replace(".", ","),
                        f"{c['fio']:g}".replace(".", ","),       # terra = fase (Tab. 58, até 16 mm²)
                        f"{c['fca']:.2f}".replace(".", ","), f"{c['Ic']:.2f}".replace(".", ","),
-                       f"{c['Id']} A {c['curva']}", fa["A"], fa["B"], fa["C"]])
+                       f"{c['Id']} A {c['curva']}", *fa.values()])
     total = sum(c["W"] for c in circuitos)
     # disjuntor geral (entrada EDP), na linha do total
     try:
         from entrada import entrada
-        ge = entrada(total)
-        g = [f"TOTAL / DISJUNTOR GERAL (EDP {ge['cat']})", "220 V 3F", f"{ge['Ip']:.2f}".replace(".", ","),
+        ge = entrada(circuitos)
+        g = [f"TOTAL / DISJUNTOR GERAL (EDP {ge['cat']})", {1: "127 V 1F", 2: "220 V 2F", 3: "220 V 3F"}[ge["polos"]], f"{ge['Ip']:.2f}".replace(".", ","),
              str(ge["fio"]), str(ge["terra"] or "?????"), "1,00", f"{ge['Ic']:.2f}".replace(".", ",") if ge["Ic"] else "?????",
              f"{ge['Id']} A"]
     except SystemExit as ex:
         print(f"  ! disjuntor geral fora do quadro: {ex}")
         g = ["TOTAL", "", "", "", "", "", "", ""]
     linhas.append(["", g[0], g[1], str(total), *g[2:],
-                   str(carga["A"]), str(carga["B"]), str(carga["C"])])
+                   *map(str, carga.values())])
     ms.add_text("QUADRO DE CARGAS", height=14 * esc, dxfattribs={"layer": LAYER_QUADRO}) \
         .set_placement((x0, y0 + 10 * esc), align=AL.BOTTOM_LEFT)
     n = len(linhas)
@@ -419,8 +444,8 @@ def memorial(circuitos, carga, destino):
               f"  {f(c['Ip'])} < {c['Id']} < {f(c['Ic'])}  OK  -> disjuntor {c['Id']} A curva {c['curva']}",
               ""]
     tot = sum(c["W"] for c in circuitos)
-    L += [f"Fases: A = {carga['A']} W, B = {carga['B']} W, C = {carga['C']} W",
-          f"Conferência: A + B + C = {carga['A'] + carga['B'] + carga['C']} W = total {tot} W"]
+    L += ["Fases: " + ", ".join(f"{k} = {w} W" for k, w in carga.items()),
+          f"Conferência: {' + '.join(carga)} = {sum(carga.values())} W = total {tot} W"]
     open(destino, "w", encoding="utf-8").write("\n".join(L) + "\n")
 
 
@@ -437,7 +462,7 @@ def main():
     circuitos = dividir(pts)
     for c in circuitos:
         dimensionar(c)
-    carga = fases(circuitos)
+    carga = padrao(circuitos)
     letras(circuitos, pts)
     escrever(doc, pts, circuitos, m)
     # cada ponto guarda o seu circuito/letra (o eletrodutos.py lê isso) e o quadro vai num
@@ -458,7 +483,7 @@ def main():
               f"{c['Ip']:>6.2f} {c['fio']:>4g} {c['fca']:>5.2f} {c['Ic']:>6.2f} "
               f"{str(c['Id']) + 'A ' + c['curva']:>7} {c['fase']}")
     tot = sum(c["W"] for c in circuitos)
-    print(f"Fases: A={carga['A']} B={carga['B']} C={carga['C']}  |  A+B+C = "
+    print("Fases: " + " ".join(f"{k}={w}" for k, w in carga.items()) + f"  |  {'+'.join(carga)} = "
           f"{sum(carga.values())} = total {tot}")
     assert sum(carga.values()) == tot
     assert all(c["W"] < LIMITE_W or c["V"] != 127 or c["Id"] > 10 for c in circuitos)

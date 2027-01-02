@@ -38,8 +38,8 @@ Lê os cômodos da planta (.dxf ou .dwg) e entrega em `projetos/<nome>/` a pranc
 cargas, o memorial e o `RELATORIO.txt`, com a lista do que conferir. `--tues` é a lista de equipamentos do
 cliente e `--carimbo` os dados da folha; o que faltar sai como `?????`. A planta original nunca é alterada.
 
-A planta precisa ter o nome escrito dentro de cada cômodo. Por enquanto a prancha só sai para entrada
-trifásica (acima de 15 kW). O projeto tem de ser conferido e assinado por um responsável técnico habilitado.
+A planta precisa ter o nome escrito dentro de cada cômodo. A entrada (mono, bi ou trifásica, até
+41 kW) é escolhida pela carga. O projeto tem de ser conferido e assinado por um responsável técnico habilitado.
 
 ## Testes
 

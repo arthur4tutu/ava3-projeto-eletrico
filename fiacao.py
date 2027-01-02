@@ -22,7 +22,6 @@ import math
 import numpy as np
 from itertools import combinations
 
-from ezdxf.math import fit_points_to_cad_cv
 
 import casa
 import projeto_eletrico as pe
@@ -235,6 +234,15 @@ def _d_segs(a, b, c, d):
     return math.sqrt(min(pt_seg(A, C, CD), pt_seg(B, C, CD), pt_seg(C, A, AB), pt_seg(D, A, AB)))
 
 
+def spline_exata(ms, B, atributos):
+    """A curva de Bézier B(t) gravada pelos 4 pontos de controle dela: sai igual em qualquer CAD. (Com pontos
+    de ajuste, o CAD refazia a curva e ela saía até 28 cm do lugar conferido.)"""
+    p0, b1, b2, p3 = B(0), B(1 / 3), B(2 / 3), B(1)
+    p1 = [(-5 * a + 18 * b - 9 * c + 2 * d) / 6 for a, b, c, d in zip(p0, b1, b2, p3)]
+    p2 = [(2 * a - 9 * b + 18 * c - 5 * d) / 6 for a, b, c, d in zip(p0, b1, b2, p3)]
+    return ms.add_open_spline([(p[0], p[1], 0.0) for p in (p0, p1, p2, p3)], degree=3, dxfattribs=atributos)
+
+
 def d_poli(P, Q, fora_de=()):
     """Menor distância entre duas polilinhas, ignorando trechos dentro das zonas (centro, raio)."""
     g = _gap(_cx(P), _cx(Q))
@@ -433,17 +441,10 @@ class Fiacao:
         return g
 
     def ligar(self, g, cor):
-        """Grava o eletroduto planejado: pontos de ajuste + tangentes e os pontos de controle
-        que o AutoCAD calcula a partir deles. Mede o desvio entre a curva planejada e a curva
-        real do DXF (as conferências finais usam a real)."""
-        t0, t1 = _unit(g["t0"]), _unit(g["t1"])
-        fit = [(p[0], p[1], 0.0) for p in g["fit"]]
-        e = self.ms.add_spline(dxfattribs={"layer": LAY, "color": cor})
-        e.apply_construction_tool(fit_points_to_cad_cv(fit, tangents=[t0, t1]))
-        e.fit_points = fit
-        e.dxf.start_tangent = t0
-        e.dxf.end_tangent = t1
-        real = [(v.x, v.y) for v in e.construction_tool().flattening(0.2)]
+        """Grava o eletroduto planejado, igual ao que foi conferido. Mede o desvio entre a curva
+        planejada e a curva real do DXF (as conferências finais usam a real)."""
+        e = spline_exata(self.ms, g["B"], {"layer": LAY, "color": cor})
+        real = [(v.x, v.y) for v in e.construction_tool().flattening(0.2, segments=32)]
         self.desvio = max([self.desvio] + [min(_d_pt_seg(q, a, b) for a, b in zip(real, real[1:]))
                                            for q in g["amostra"]])
         segs = list(zip(real, real[1:]))

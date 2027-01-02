@@ -209,14 +209,14 @@ def curva_real(sp, dist=0.01):
         pesos = list(sp.weights) or None
         try:
             bs = BSpline(cps, order=sp.dxf.degree + 1, knots=nos, weights=pesos)
-            return [(v.x, v.y) for v in bs.flattening(dist)]
+            return [(v.x, v.y) for v in bs.flattening(dist, segments=32)]
         except Exception:
             pass
-    return [(v.x, v.y) for v in sp.construction_tool().flattening(dist)]
+    return [(v.x, v.y) for v in sp.construction_tool().flattening(dist, segments=32)]
 
 
 def fit_points(sp):
-    return [(p[0], p[1]) for p in sp.fit_points]
+    return [(p[0], p[1]) for p in sp.fit_points] or curva_real(sp)
 
 
 # ------------------------------------------------------------------ interseções

@@ -31,7 +31,8 @@ As duas últimas são de terceiros: o DXF não entra no repositório.
 
 ## Casa média
 
-- 14 cômodos, 16 luzes a 0,0 mm. 0 grupos sem lugar e 4 cruzamentos de eletroduto: ainda não é o desejado.
+- 14 cômodos, 16 luzes a 0,0 mm. 0 grupos sem lugar e 3 cruzamentos de eletroduto, todos de ramal com tronco (tomada ou interruptor do outro
+  lado do tronco).
 - Rodar com `--duas-luzes SALA COZINHA`. O teste usa `saida/casa_media.dxf` sem a parte elétrica.
 
 ## Casa de 3 quartos

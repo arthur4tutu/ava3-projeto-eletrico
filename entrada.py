@@ -20,15 +20,10 @@ from collections import Counter
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as AL
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
+import normas
 
-FCT = 0.94
-# Norma EDP ES (CLAUDE.md): categoria, carga até (W), disjuntor, polos, entrada mm², terra mm²
-CATEGORIAS = [("U", 9000, 63, 1, 16, 10), ("D", 15000, 63, 2, 16, 10), ("T1", 26000, 63, 3, 16, 10),
-              ("T2", 34000, 80, 3, 25, 16), ("T3", 41000, 100, 3, 35, None)]
-I0_3 = {10: 50.0, 16: 68.0, 25: 89.0}          # Tab. 36, B1, 3 condutores carregados (caderno)
-AREA_CABO = {10: 27.33, 16: 44.16, 25: 58.06, 35: 88.20}
-ELETRODUTO = [('1/2"', 84.45), ('3/4"', 142.46), ('1"', 230.60), ('1 1/4"', 391.27),
-              ('1 1/2"', 507.49), ('2"', 803.95), ('2 1/2"', 1306.32), ('3"', 1813.66)]
+FCT, I0_3, AREA_CABO, ELETRODUTO = normas.FCT, normas.I0_3C, normas.AREA_CABO, normas.ELETRODUTO
+CATEGORIAS = normas.CATEGORIAS    # categoria, carga até (W), disjuntor, polos, entrada mm², terra mm²
 LAY, LAY_A, LAY_B, LAY_C = "ELTEX00", "ELAUX00", "ELAUX01", "ELAUX02"
 PARES = {"AB": 0, "BC": 1, "AC": 2}             # fase da 1ª costela do par (A-B, B-C, C-A)
 
@@ -45,7 +40,7 @@ def entrada(total):
     """Padrão de entrada e alimentador pela carga instalada (W)."""
     cat = next((c for c in CATEGORIAS if total <= c[1]), None)
     if cat is None:
-        raise SystemExit(f"Carga {total} W acima da tabela da EDP do CLAUDE.md (41 kW) — conferir a norma.")
+        raise SystemExit(f"Carga {total} W acima da tabela da EDP ({CATEGORIAS[-1][1] // 1000} kW) — conferir a norma.")
     nome, ate, Id, polos, fio, terra = cat
     if polos != 3:
         raise SystemExit(f"Categoria {nome} (até {ate // 1000} kW): os diagramas daqui são só do trifásico "
@@ -73,7 +68,7 @@ def texto_entrada(e):
               f"I_C = {br(e['I0'], 0)} × 1,00 × {br(FCT)} = {br(e['Ic'])} A",
               f"I_P < I_D < I_C:  {br(e['Ip'])} < {e['Id']} < {br(e['Ic'])}  " + ("OK" if e["ok"] else "NÃO PASSA")]
     else:
-        L += [f"I_C: falta o I0 de {e['fio']} mm² (3 condutores carregados) no CLAUDE.md"]
+        L += [f"I_C: falta o I0 de {e['fio']} mm² (3 condutores carregados) em normas/"]
     at = f" + {br(AREA_CABO[e['terra']])}" if e["terra"] else ""
     util = dict(ELETRODUTO)[e["tubo"]]
     L += [f"Eletroduto (40 %): 4 × {br(AREA_CABO[e['fio']])}{at} = {br(e['area'])} mm² ≤ {br(util)} → ø{e['tubo']}",

@@ -33,6 +33,7 @@ O texto completo de antes da limpeza está em `CLAUDE_ate_2027-01-01.md`. Se ele
 | 01/01/2027 | Condomínio pelo enunciado; 4550 W descartado | confirmado pelo Arthur |
 | 01/01/2027 | QD a 1,50 m | as legendas antigas diziam 1,30 m |
 | 01/01/2027 | `CLAUDE.md` curto, regras em `docs/regras/` | 990 linhas com regras repetidas e contraditórias |
+| 01/01/2027 | Tabelas das normas em `normas/`, um arquivo por edição | estavam copiadas em 5 programas |
 
 Confirmar com o professor Ralf: máximo de 4 circuitos, chuveiro separado, terra compartilhado, DPS e símbolo do chuveiro.
 

@@ -25,6 +25,7 @@ from itertools import combinations
 
 import ezdxf
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
+import normas
 from shapely.geometry import LineString, Point
 from shapely.geometry import box as sbox
 from shapely.ops import unary_union
@@ -36,17 +37,10 @@ from conectar_eletrodutos import caixa_bloco, info_bloco
 from fiacao import AMARELO, AZUL, Fiacao, _cx, _gap, _unit, d_poli, d_poli_ret, sobrepoe
 
 APP = "AVA3PONTO"
-FCA_TAB = {1: 1.00, 2: 0.80, 3: 0.70, 4: 0.65, 5: 0.60, 6: 0.57, 7: 0.54, 8: 0.52}
-I0 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0}
-FCT = 0.94
-AREA_CABO = {1.5: 6.60, 2.5: 9.62, 4.0: 12.56, 6.0: 16.61, 10.0: 27.33, 16.0: 44.16, 25.0: 58.06}
-ELETRODUTO = [('1/2"', 84.45), ('3/4"', 142.46), ('1"', 230.60), ('1 1/4"', 391.27),
-              ('1 1/2"', 507.49), ('2"', 803.95)]
+I0, FCT, AREA_CABO, fca_de = normas.ate(normas.I0_2C, 10), normas.FCT, normas.AREA_CABO, normas.fca
+ELETRODUTO = normas.ELETRODUTO[:6]             # tronco: até 2"
 CP, ESC_CP_CM = "ADCE_CP-ALV-70x70", 32.4      # caixa de passagem no piso (escala do AVA3)
 JARDIM_SUB = {"arandela": "ARANDELA_EXT", "balizador": "BALIZADOR_PISO", "espeto": "ESPETO_JARDIM"}
-
-
-BITOLAS = [1.5, 2.5, 4.0, 6.0, 10.0]      # só as da tabela do CLAUDE.md (I0 conhecida)
 
 
 def passa(c, fio, fca):
@@ -56,7 +50,7 @@ def passa(c, fio, fca):
 
 def bitola_para(c, fca):
     """Menor bitola (a partir da do quadro) que passa com esse FCA; None = fora da tabela."""
-    for b in BITOLAS:
+    for b in I0:
         if b >= c["fio"] and passa(c, b, fca):
             return b
     return None
@@ -74,10 +68,6 @@ def carga_trechos(arestas, circs_hub):
             out |= abaixo(k)
         return out
     return {(a, b): sorted(abaixo(b)) for a, b in arestas}
-
-
-def fca_de(n):
-    return FCA_TAB.get(n, 0.50 if n <= 11 else 0.45)
 
 
 class FiacaoPlanta(Fiacao):

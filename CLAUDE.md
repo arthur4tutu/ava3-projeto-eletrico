@@ -13,6 +13,7 @@ Arthur (IFES), NBR 5410 e EDP-ES. Aqui fica só o que vale SEMPRE. O resto está
 | divisão de circuitos, quadro de cargas, EDP, unifilar, trifilar | `docs/regras/entrada-e-quadro.md` |
 | símbolos, layers, textos, legenda, carimbo, escala, cotas, folha | `docs/regras/prancha.md` |
 | leitura da planta, cômodos, unidade, DWG, comando único | `docs/regras/leitura-planta.md` |
+| número de tabela da NBR, da EDP, de cabo ou eletroduto | `normas/*.json` (lido por `normas.py`) |
 | condomínio (etapa separada, parada) | `docs/regras/condominio.md` |
 | por que uma regra é assim, e quem decidiu | `docs/historico/decisoes.md` |
 | resultados das casas já testadas | `docs/historico/casas-testadas.md` |
@@ -56,6 +57,7 @@ python3 testes/testar.py                                                        
 - O teste usa o FCA do quadro: não acusa trecho com circuitos demais (ver `dimensionamento.md`).
 - Programa novo que mede ou desenha texto: `import fontes_fixas` logo depois do `ezdxf`. Com as fontes do PC,
   cada computador dava um resultado.
+- Número de tabela da norma só em `normas/`. Programa não tem cópia: usa `normas.I0_2C`, `normas.fca(n)` etc.
 - Conferir por imagem, com zoom, antes de entregar.
 
 ## Como escrever regra nova

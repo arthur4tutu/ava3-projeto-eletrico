@@ -1,0 +1,19 @@
+{
+  "norma": "EDP-ES",
+  "categorias": {
+    "origem": "PT.DT.PDN.00061 v12 (entradas individuais, 127/220 V). O terra do T3 falta conferir nessa versão",
+    "colunas": ["categoria", "carga até (W)", "disjuntor (A)", "polos", "entrada (mm²)", "terra (mm²)"],
+    "linhas": [
+      ["U", 9000, 63, 1, 16, 10],
+      ["D", 15000, 63, 2, 16, 10],
+      ["T1", 26000, 63, 3, 16, 10],
+      ["T2", 34000, 80, 3, 25, 16],
+      ["T3", 41000, 100, 3, 35, null]
+    ]
+  },
+  "ar_condicionado_220V_W": {
+    "origem": "PT.DT.PDN.00052 v8, Tab. 06, ligação FF",
+    "por_BTU": {"7500": 990, "8500": 1390, "10000": 1490, "12000": 1690, "14000": 1880, "18000": 2570,
+                "21000": 2770, "30000": 3560, "48000": 4970, "60000": 5740}
+  }
+}

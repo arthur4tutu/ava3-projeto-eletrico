@@ -216,7 +216,9 @@ def main():
     print(f"Rodando: {', '.join(nomes)} (uns 2 minutos)", flush=True)
     with ThreadPoolExecutor(max_workers=min(len(nomes), os.cpu_count() or 1)) as ex:
         resultados = list(ex.map(lambda n: testar(n, pasta, a.atualizar), nomes))
-    falhou = False
+    tabelas = executar(["normas.py"])
+    falhou = bool(tabelas.returncode)
+    print("\ntabelas das normas: " + ("FALHOU\n" + tabelas.stdout[-600:] if falhou else "certas"))
     for nome, (regras, dif) in zip(nomes, resultados):
         falhou |= bool(regras or dif)
         print(f"\n{nome}: " + ("FALHOU" if regras or dif else "referência atualizada" if a.atualizar else "igual"))

@@ -14,6 +14,8 @@ Na tabela aparece I_C = I0 × FCA × FCT. Não mostrar a forma I' = I_P / (FCA �
 
 ## Tabelas
 
+O programa lê os números de `normas/`. As tabelas daqui são para consulta: mudou lá, mudar aqui.
+
 Método nº 7 da Tab. 33 (condutor isolado em eletroduto embutido em alvenaria) = **B1**. Tab. 46: 2 condutores
 carregados em F+N e em F+F; 3 no alimentador trifásico. Tab. 36 = PVC (as 37 a 39 são EPR/XLPE, não usamos).
 
@@ -130,4 +132,4 @@ O ø20 mm das notas do professor equivale ao 1/2".
 |---|---|---|---|---|---|---|---|---|---|---|
 | W | 990 | 1390 | 1490 | 1690 | 1880 | 2570 | 2770 | 3560 | 4970 | 5740 |
 
-O programa só conhece 12000 e 18000. Com outro valor ele para e pede a potência.
+O programa conhece todos esses. Com outro valor ele para e pede a potência.

@@ -8,8 +8,8 @@ AVA3, para freelance e para o portfólio.
 | Fase | O que entrega | Situação |
 |---|---|---|
 | 0. Proteger | tudo no `main` e testes automáticos | feita (PRs #15 e #16) |
-| 1. Organizar os `.md` | `CLAUDE.md` curto e `docs/regras/` | neste PR |
-| 2. Norma num lugar só | tabelas da NBR e da EDP em arquivo, por edição | próxima |
+| 1. Organizar os `.md` | `CLAUDE.md` curto e `docs/regras/` | feita (PR #17) |
+| 2. Norma num lugar só | tabelas da NBR e da EDP em arquivo, por edição | neste PR |
 | 3. Reparos | lista abaixo | |
 | 4. `--revisao` | a planta mudou: refaz só o necessário | |
 | 5. As built | prancha do que foi executado | |

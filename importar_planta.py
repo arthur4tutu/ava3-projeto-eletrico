@@ -29,6 +29,7 @@ import unicodedata
 
 import ezdxf
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
+import normas
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -459,34 +460,38 @@ def montar(caminho, janela=None, layer_paredes=None):
 
 
 def previsao(nome, area, perim):
-    """Previsão de cargas da NBR 5410 (regras do curso, CLAUDE.md) para um cômodo."""
+    """Previsão de cargas da NBR 5410 (regras do curso) para um cômodo."""
+    N = normas.PREVISAO
+    forte, fraca = N["tug_molhada_W"], N["tug_W"]
+    seca = math.ceil(perim / N["tug_perimetro_seca_m"])
+    pequeno = area <= N["luz_area_base_m2"]
     n = sem_acento(nome or "")
     if any(k in n for k in ("AREA VERDE", "SEM COBERTURA", "JARDIM", "QUINTAL")):
         return {"tipo": "externo", "iluminacao_W": None, "tugs": [],
                 "obs": "área externa: definir com o projetista"}
-    luz = 100 if area <= 6 else 100 + 60 * int((area - 6) // 4)
+    luz = N["luz_W_base"]
+    if not pequeno:
+        luz += N["luz_W_a_cada"] * int((area - N["luz_area_base_m2"]) // N["luz_a_cada_m2"])
     if any(k in n for k in ("BANH", "WC", "LAVABO", "BWC")):
-        tugs = [600]
+        tugs = [forte]
         obs = "banheiro: 1 TUG de 600 W junto ao lavatório"
     elif any(k in n for k in ("COZINHA", "COPA", "SERVICO", "A.S", "LAVANDERIA", "GOURMET")):
-        qt = math.ceil(perim / 3.5)
-        tugs = [600] * min(3, qt) + [100] * max(0, qt - 3)
+        qt, n600 = math.ceil(perim / N["tug_perimetro_molhada_m"]), N["tug_molhada_qtd_600"]
+        tugs = [forte] * min(n600, qt) + [fraca] * max(0, qt - n600)
         obs = "1 TUG a cada 3,5 m de perímetro; 3 primeiras de 600 W"
     elif "GARAGEM" in n:
         # garagem é área molhável (lavar carro): pelo menos 1 TUG de 600 W
         # (decisão do Arthur, 10/12/2026)
-        qt = math.ceil(perim / 5)
-        tugs = [600] + [100] * (qt - 1)
+        tugs = [forte] + [fraca] * (seca - 1)
         obs = "1 TUG a cada 5 m; garagem é área molhável: 1 de 600 W"
     elif any(k in n for k in ("VARANDA", "SACADA")):
-        tugs = [100]
+        tugs = [fraca]
         obs = "varanda: no mínimo 1 TUG"
-    elif area <= 6:
-        tugs = [100]
+    elif pequeno:
+        tugs = [fraca]
         obs = "área até 6 m²: no mínimo 1 TUG"
     else:
-        qt = math.ceil(perim / 5)
-        tugs = [100] * qt
+        tugs = [fraca] * seca
         obs = "1 TUG a cada 5 m de perímetro"
     return {"tipo": "interno", "iluminacao_W": luz, "tugs": tugs, "obs": obs}
 

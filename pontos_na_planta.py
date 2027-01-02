@@ -22,6 +22,7 @@ import math
 
 import ezdxf
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
+import normas
 from shapely.geometry import LineString, Point, Polygon, box
 from shapely.ops import unary_union
 
@@ -64,7 +65,6 @@ APP_PONTO = "AVA3PONTO"
 # TUEs (Arthur, 11/12/2026): chuveiro 5400 W / 220 V em TODO banheiro por padrão; quem
 # decide é o contratante — se vier lista (--tues arquivo.json), a lista manda.
 W_CHUVEIRO = 5400
-BTU_W = {12000: 1690, 18000: 2570}   # Tab. 06 da Coletânea EDP (só o que está no caderno)
 H_ROTULO_TUE_CM = 10.5
 BANHEIROS = ("BANH", "WC", "LAVABO", "BWC")
 QD_COMUM = ("CIRC", "CORREDOR", "HALL", "PASSAGEM")
@@ -2061,10 +2061,10 @@ def _lista_tues(arquivo, comodos):
             t2.pop("qtd", None)
             if t2["tipo"] == "ar":
                 if "W" not in t2:
-                    if t2.get("btu") not in BTU_W:
+                    if t2.get("btu") not in normas.BTU_W:
                         raise SystemExit(f"Ar de {t2.get('btu')} BTU: potência não está na Tab. 06"
-                                         " do caderno — informar \"W\" na lista (não invento).")
-                    t2["W"] = BTU_W[t2["btu"]]
+                                         " da EDP — informar \"W\" na lista (não invento).")
+                    t2["W"] = normas.BTU_W[t2["btu"]]
                 t2.setdefault("V", 220)
             elif t2["tipo"] == "chuveiro":
                 t2.setdefault("W", W_CHUVEIRO)

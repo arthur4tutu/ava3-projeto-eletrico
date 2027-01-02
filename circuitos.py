@@ -30,13 +30,13 @@ import unicodedata
 import ezdxf
 from ezdxf.enums import TextEntityAlignment as AL
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
+import normas
 
 APP = "AVA3PONTO"
 V = 127
 LIMITE_W = 1270                       # 10 A x 127 V (decisão do Arthur)
-I0 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0}
-DISJ = [10, 16, 20, 25, 32, 40, 50, 63]
-FCT = 0.94                            # 35 °C (ES)
+I0, FCT = normas.ate(normas.I0_2C, 10), normas.FCT        # circuitos da casa: até 10 mm²
+DISJ = [d for d in normas.DISJUNTORES if d <= 63]
 FCA_PADRAO, FCA_BANHEIRO = 0.70, 0.60
 LAYER_TEXTO = "TEXTO ELETRICO"
 LAYER_QUADRO = "ELTEX00"
@@ -405,7 +405,7 @@ def quadro(doc, circuitos, carga, m, origem, fator=1.0):
 
 def memorial(circuitos, carga, destino):
     L = ["MEMORIAL DE CÁLCULO — CIRCUITOS (método do IFES: I_P < I_D < I_C)",
-         "", "Fórmulas:", "  I_P = P / V", "  I_C = I0 x FCA x FCT   (FCT = 0,94, 35 °C)",
+         f"Tabelas: {normas.NBR}", "", "Fórmulas:", "  I_P = P / V", f"  I_C = I0 x FCA x FCT   (FCT = {FCT:.2f}, {normas.TEMPERATURA_C} °C)".replace(".", ","),
          "  Disjuntor: menor valor comercial com I_P < I_D < I_C (mínimo 10 A)",
          f"  Limite por circuito de 127 V: abaixo de {LIMITE_W} W (10 A x 127 V)", ""]
     f = lambda v: f"{v:.2f}".replace(".", ",")

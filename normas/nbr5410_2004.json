@@ -1,0 +1,37 @@
+{
+  "norma": "NBR 5410",
+  "edicao": "2004",
+  "capacidade_A": {
+    "origem": "Tab. 36, método B1, cobre, isolação de PVC",
+    "2_condutores": {"1.5": 17.5, "2.5": 24, "4": 32, "6": 41, "10": 57, "16": 76, "25": 101, "35": 125, "50": 151},
+    "3_condutores": {"1.5": 15.5, "2.5": 21, "4": 28, "6": 36, "10": 50, "16": 68, "25": 89, "35": 110, "50": 134}
+  },
+  "fct": {
+    "origem": "Tab. 40, ar ambiente, PVC (30 °C é a temperatura de referência)",
+    "por_temperatura_C": {"10": 1.22, "15": 1.17, "20": 1.12, "25": 1.06, "30": 1.00, "35": 0.94, "40": 0.87,
+                          "45": 0.79, "50": 0.71, "55": 0.61, "60": 0.50}
+  },
+  "fca": {
+    "origem": "Tab. 42, linha 1 (circuitos no mesmo eletroduto). Cada par: até quantos circuitos, fator",
+    "ate_n_circuitos": [[1, 1.00], [2, 0.80], [3, 0.70], [4, 0.65], [5, 0.60], [6, 0.57], [7, 0.54], [8, 0.52],
+                        [11, 0.50], [15, 0.45], [19, 0.41], [null, 0.38]]
+  },
+  "terra": {
+    "origem": "Tab. 58. S até 16: igual à fase; S de 16 a 35: 16 mm²; acima: metade da fase",
+    "igual_ate_mm2": 16,
+    "fixo_ate_mm2": 35,
+    "fixo_mm2": 16
+  },
+  "previsao_de_cargas": {
+    "origem": "9.5.2: iluminação (9.5.2.1) e pontos de tomada (9.5.2.2)",
+    "luz_area_base_m2": 6,
+    "luz_W_base": 100,
+    "luz_a_cada_m2": 4,
+    "luz_W_a_cada": 60,
+    "tug_perimetro_molhada_m": 3.5,
+    "tug_perimetro_seca_m": 5,
+    "tug_molhada_W": 600,
+    "tug_molhada_qtd_600": 3,
+    "tug_W": 100
+  }
+}

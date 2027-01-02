@@ -25,6 +25,7 @@ import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 _ARGS, sys.argv = sys.argv, sys.argv[:1]
 import circuitos                                                                    # noqa: E402
 import entrada                                                                      # noqa: E402
+import normas                                                                       # noqa: E402
 from casa_layout import largura_romans                                              # noqa: E402
 sys.argv = _ARGS
 
@@ -467,7 +468,7 @@ def main():
     yl, simbolos = legenda(doc, ys - 14)
     notas = ["NOTAS", "- ELETRODUTOS FORA DA TABELA DO TRONCO SERÃO DE", "  %%c20 mm.",
              "- CONDUTORES NÃO COTADOS SERÃO DE 2,5 mm2.", "- TOMADAS NÃO COTADAS SERÃO DE 100 W.",
-             "- FIAÇÃO DE ENTRADA: VER DIAGRAMA UNIFILAR E", "  QUADRO DE CARGAS."]
+             "- FIAÇÃO DE ENTRADA: VER DIAGRAMA UNIFILAR E", "  QUADRO DE CARGAS.", f"- TABELAS DE CÁLCULO: {normas.NBR}."]
     for i, n in enumerate(notas):
         ms.add_text(n, height=7.2 if i == 0 else 5.4, dxfattribs={"layer": "TXT_1", **est}).set_placement(
             (102339.4, yl - 26 - 13 * i))

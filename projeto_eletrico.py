@@ -26,17 +26,17 @@ import os
 import sys
 
 import casa
+import normas
 from casa_layout import (OUT, PAREDE, SAIDA, Draw, br, caixa_texto, cm, largura_romans)
 
-FCA, FCT = 0.70, 0.94
+FCA, FCT = 0.70, normas.FCT
 # CLAUDE.md: FCA padrão 0,70; banheiro 0,60 (campo "fca" do circuito no JSON).
 FCA_CIRC = casa.FCA_CIRC
-IZ_B1 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0, 16.0: 76.0, 25.0: 101.0}
-# alimentador trifásico: 3 condutores carregados (NBR 5410 tab. 36, B1; CLAUDE.md: 16 -> 68 A,
-# 25 -> 89 A)
-IZ_B1_3C = {10.0: 50.0, 16.0: 68.0, 25.0: 89.0, 35.0: 110.0, 50.0: 134.0}
+IZ_B1 = normas.ate(normas.I0_2C, 25)
+# alimentador trifásico: 3 condutores carregados, a partir de 10 mm²
+IZ_B1_3C = {b: a for b, a in normas.I0_3C.items() if b >= 10}
 TRIFASICA, FASES = casa.TRIFASICA, casa.FASES
-DISJ = [10, 16, 20, 25, 32, 40, 50, 63, 70, 80, 100]
+DISJ = normas.DISJUNTORES
 
 # ------------------------------------------------------------------ circuitos (do JSON)
 # n, tipo, ambiente (local exato), potência W, tensão V, fase(s), seção mínima
@@ -99,8 +99,7 @@ def calcular():
             break
     if geral is None:
         sys.exit(f"Alimentador: nenhuma combinação atende I_P ({ipg:.2f} A) < I_D < I_C")
-    # terra (NBR 5410 tab. 58): S <= 16 -> S; 16 < S <= 35 -> 16; S > 35 -> S/2
-    geral["terra"] = geral["s"] if geral["s"] <= 16 else 16.0 if geral["s"] <= 35 else geral["s"] / 2
+    geral["terra"] = float(normas.terra(geral["s"]))
     return linhas, dict(total=total, a=pf["A"], b=pf["B"], c=pf["C"], ia=cf["A"], ib=cf["B"],
                         ic=cf["C"]), geral
 

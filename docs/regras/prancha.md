@@ -30,7 +30,7 @@ Programas: `prancha.py` (etapa 8) e `cotas.py`.
 ## Notas
 
 "Eletrodutos fora da tabela do tronco serão de ø20 mm." · "Condutores não cotados serão de 2,5 mm²." · "Tomadas não
-cotadas serão de 100 W." · "Fiação de entrada: ver diagrama unifilar e quadro de cargas."
+cotadas serão de 100 W." · "Fiação de entrada: ver diagrama unifilar e quadro de cargas." · "Tabelas de cálculo: NBR 5410:2004."
 Eletroduto no piso (entrada/medidor) do professor: ø25 PVC rígido.
 
 ## Blocos: usar os ORIGINAIS do AVA3

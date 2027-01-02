@@ -16,6 +16,7 @@ As duas últimas são de terceiros: o DXF não entra no repositório.
 - Tronco: 13 trechos, no máximo 4 circuitos. Antes de 01/01/2027, QD-CIRC. levava 11.
 - Textos a corrigir na prancha: "5400W" sobre o chuveiro (BANHO), "Ar 18000 btu" sobre a cadeira (JANTAR) e "600W" sobre a
   bancada (COZINHA).
+- Queda de tensão: todos passam até 7,67 m de pé-direito (limite do circuito 3). Pé-direito real não informado.
 - Falta o Arthur aprovar a prancha e informar proprietário, endereço, telefone, ART, nº do projeto e data da revisão.
 
 ### Quadro do AVA3 ENTREGUE (numeração diferente da ferramenta)

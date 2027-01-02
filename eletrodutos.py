@@ -28,6 +28,7 @@ from ezdxf import bbox
 from ezdxf.path import make_path
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 import normas
+import queda
 from shapely.geometry import LineString, Point
 from shapely.geometry import box as sbox
 from shapely.ops import unary_union
@@ -1476,6 +1477,62 @@ def fios_ponto(pt, volt):
     return []
 
 
+def caminhos_do_qd(hubs, trechos, azuis, amarelos, jardim, no_jardim, sw_jardim, entrada_jardim, volt):
+    """Quanto fio há do QD até cada ponto: {circuito: [(metros fixos, vezes o pé-direito, ponto)]}, para a
+    queda de tensão. O QD sobe (pé-direito - 1,50) e cada ponto desce (pé-direito - altura dele)."""
+    comp = {t["trecho"]: sum(math.dist(u, v) for u, v in zip(t["cv"], t["cv"][1:])) / 100 for t in azuis}
+    chega = {(b, c): (a, rot) for a, b, rot, cs in trechos for c in cs}
+    nome_hub = {id(b): n for n, b in hubs.items()}
+    y_de = {id(y["b2"]): y for y in amarelos}
+
+    def tronco(n, c):
+        m = 0.0
+        while n != "QD":
+            n, rot = chega[(n, c)]
+            m += comp[rot]
+        return m - queda.H_QD, 1
+
+    def ate(y, c, tipo, bloco):
+        """Até o ponto que o ramal y alimenta."""
+        L = sum(math.dist(u, v) for u, v in zip(y["cv"], y["cv"][1:])) / 100
+        h = queda.altura(bloco, tipo)
+        if id(y["b0"]) in nome_hub:
+            a, v = tronco(nome_hub[id(y["b0"])], c)
+        else:                                        # sai de outra tomada ou da 2ª luminária
+            pai = y_de[id(y["b0"])]
+            tp = pai["pt"]["tipo_orig"]
+            a, v = ate(pai, c, tp, pai["b2"]["nome"])
+            hp = queda.altura(pai["b2"]["nome"], tp)
+            if hp is not None:                       # de tomada a tomada, por dentro da parede
+                return a + L + abs(h - hp), v
+        return (a + L, v) if h is None else (a + L - h, v + 1)
+
+    out = {}
+    for n, b in hubs.items():
+        for c in {c for (m, c) in chega if m == n}:
+            out.setdefault(c, []).append((*tronco(n, c), f"a luz ({n})"))
+    for y in amarelos:
+        for q in [y["pt"]] + y["pt"].get("colados", []):
+            tipo = q["tipo_orig"]
+            for c, _, _ in fios_ponto(dict(q, tipo=tipo), volt):
+                nome = {"luz": "a luz", "int": "o interruptor", "tue": "o equipamento"}.get(tipo, "a tomada")
+                out.setdefault(c, []).append((*ate(y, c, tipo, q["b"]["nome"]), f"{nome} ({q['comodo']})"))
+    if jardim:
+        c = jardim[0]["circ"]
+        ysw = next((y for y in amarelos if sw_jardim and any(
+            q.get("b") is sw_jardim["b"] for q in [y["pt"]] + y["pt"].get("colados", []))), None)
+        if ysw:                                      # desce até o interruptor e dele até o chão
+            a, v = ate(ysw, c, "int", sw_jardim["b"]["nome"])
+            a += queda.altura(sw_jardim["b"]["nome"], "int")
+        else:
+            a, v = tronco(entrada_jardim, c)
+            v += 1
+        for j, p in enumerate(jardim):
+            sobe = queda.H_ARANDELA if p["b"]["nome"] == JARDIM_SUB["arandela"] else 0
+            out.setdefault(c, []).append((a + no_jardim[j] + sobe, v, f"o ponto do jardim ({p['letra']})"))
+    return out
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("dxf")
@@ -1486,7 +1543,10 @@ def main():
                          "entre o cômodo A e esse cômodo")
     ap.add_argument("--bocas", action="append", default=[], metavar='"CÔMODO=7"',
                     help="usa menos que as 8 bocas nessa caixa (uma tomada sai da vizinha): traçado mais solto")
+    ap.add_argument("--pe-direito", type=float, metavar="METROS",
+                    help="altura do piso ao teto, para a queda de tensão (quem informa é o projetista)")
     a = ap.parse_args()
+    pe_direito = a.pe_direito
     base = a.dxf[:-len("_circuitos.dxf")] if a.dxf.endswith("_circuitos.dxf") else os.path.splitext(a.dxf)[0]
     circs = {c["n"]: c for c in json.load(open(base + "_circuitos.json", encoding="utf-8"))}
     volt = {n: c["V"] for n, c in circs.items()}
@@ -1696,7 +1756,7 @@ def main():
 
     # 2) JARDIM: amarelo tracejado (enterrado), da luminária de dentro de casa até o jardim e
     # de ponto em ponto (árvore mais curta); cada trecho leva os retornos de quem está depois
-    tracejados = []
+    tracejados, no_jardim = [], {}        # no_jardim: metros enterrados do interruptor até cada ponto
     if jardim:
         if "DASHED" not in doc.linetypes:
             doc.linetypes.add("DASHED", pattern=[15.0, 10.0, -5.0], description="Dashed __ __ __")
@@ -1789,7 +1849,9 @@ def main():
                 return cx
             return None
 
-        cp = None
+        cp, ate_cp = None, 0.0
+        def metros(g):
+            return sum(math.dist(u, v) for u, v in zip(g["amostra"], g["amostra"][1:])) / 100
         for i, j in arestas_j:
             if i == "hub":
                 ps = f._portas(hub_j)
@@ -1817,8 +1879,9 @@ def main():
                              for ux, uy in ((1, 0), (-1, 0), (0, 1), (0, -1))]
                     ent = min(lados, key=lambda l_: math.dist(l_[0], e0[0]))
                     (ux, uy) = ent[1]                 # entra reto, na linha do interruptor
-                    tracejado(e0, ((ent[0][0] if ux else e0[0][0], ent[0][1] if uy else e0[0][1]),
+                    g = tracejado(e0, ((ent[0][0] if ux else e0[0][0], ent[0][1] if uy else e0[0][1]),
                                    ent[1]), lambda g: 0)
+                    ate_cp = metros(g) + 2 * r_cp / 100
                     saidas = [l_ for l_ in lados if l_ is not ent]
                     e0 = min(saidas, key=lambda l_: math.dist(l_[0], jp[j]["p"]))
                 e3 = borda(jp[j], e0[0])
@@ -1843,6 +1906,7 @@ def main():
             g = tracejado(e0, e3, nota_j)
             lets = sorted(x for x in letras_abaixo(j) if x)
             tracejados.append((g["B"], jardim[0]["circ"], lets))
+            no_jardim[j] = (ate_cp if i == "hub" else no_jardim[i]) + metros(g)
 
     folgas = etiquetas_interruptores(f, pts, comodos)
     longe = {k: round(v) for k, v in folgas.items() if v > LONGE_CM}
@@ -1997,6 +2061,10 @@ def main():
     if subiu:
         L += ["", "ATENÇÃO: bitolas mudaram pelo traçado — o quadro de cargas e o memorial têm de ser "
               "refeitos com estes valores (a tabela tem de bater com o memorial)."]
+    cam = caminhos_do_qd(hubs, trechos, azuis, amarelos, jardim, no_jardim, sw_jardim, entrada_jardim, volt)
+    Q = queda.texto(circs, queda.analisar(circs, cam, pe_direito), pe_direito)
+    open(base + "_queda.txt", "w", encoding="utf-8").write("\n".join(Q) + "\n")
+    print(Q[-1])
     json.dump(list(circs.values()), open(base + "_circuitos_tracado.json", "w", encoding="utf-8"),
               ensure_ascii=False, indent=1)
     open(base + "_eletrodutos.txt", "w", encoding="utf-8").write("\n".join(L) + "\n")

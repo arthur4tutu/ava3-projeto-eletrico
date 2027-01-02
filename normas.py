@@ -34,6 +34,7 @@ CATEGORIAS = [tuple(c) for c in _EDP["categorias"]["linhas"]]
 BTU_W = {int(k): v for k, v in _EDP["ar_condicionado_220V_W"]["por_BTU"].items()}
 AREA_CABO = _bitolas(_MAT["area_cabo_mm2"])
 ELETRODUTO = [tuple(e) for e in _MAT["area_util_eletroduto_mm2"]]        # [(rosca, 40 % em mm²)]
+RX = _bitolas({k: v for k, v in _MAT["R_X_ohm_km"].items() if k != "origem"})      # {mm²: (R, X) em ohm/km}
 DISJUNTORES = _MAT["disjuntores_A"]
 
 

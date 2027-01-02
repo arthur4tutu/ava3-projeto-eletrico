@@ -66,13 +66,20 @@ Como os circuitos são repartidos: ver `eletrodutos.md`.
 - Terra compartilhado no mesmo eletroduto: a NBR permite, com a seção da maior fase (6.4.3.1.5). O desenho continua
   com o terra de cada circuito, até o Arthur mudar.
 
-## Queda de tensão [FALTA PROGRAMAR — fase 3]
+## Queda de tensão (`queda.py`)
 
     2 condutores:  dV = 2 × I × L × (R × cos φ + X × sen φ)        L em km
     trifásico:     dV = √3 × I × L × (R × cos φ + X × sen φ)
     dV% = dV × 100 / V        limite 4 % nos circuitos terminais
 
-Padrão do curso: **cos φ = 0,90 e sen φ = 0,44**. Só usar a tabela abaixo se a questão der o tipo de carga:
+- **L** = do QD ao ponto mais longe, medido no desenho: sobe do QD (1,50 m) ao teto, segue os eletrodutos e desce até a
+  altura do ponto. Jardim: desce do interruptor ao chão e vai enterrado; arandela a 2,50 m.
+- A carga toda é contada no ponto mais longe (pior caso).
+- **Pé-direito quem informa é o projetista:** `--pe-direito 2.80`. Sem ele, a ferramenta não inventa: diz até que pé-direito
+  todos os circuitos passam. Resultado em `<nome>_queda.txt` e no relatório.
+- Não passou: dividir o circuito antes de subir a bitola.
+
+Padrão do curso: **cos φ = 0,90 e sen φ = 0,44**; chuveiro 1,00 e 0,00. No resto, só usar a tabela abaixo se a questão der o tipo de carga:
 
 | Carga | cos φ | sen φ |
 |---|---|---|

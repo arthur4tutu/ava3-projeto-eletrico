@@ -1,0 +1,566 @@
+{
+ "pontos": [
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 1080.5,
+   "y": 1177.5
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 1030.0,
+   "y": 1320.0
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "tue",
+   "W": 5400,
+   "circ": 10,
+   "bloco": "ADCE_TA_2PT",
+   "x": 1072.5,
+   "y": 1462.5
+  },
+  {
+   "comodo": "BANHEIRO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 9,
+   "bloco": "ADCE_TB_2P",
+   "x": 1122.5,
+   "y": 1315.0
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 1079.5,
+   "y": 1162.5
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 685.5,
+   "y": 977.5
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "luz",
+   "W": 220,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 630.0,
+   "y": 1070.0
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "qd",
+   "W": 0,
+   "circ": null,
+   "bloco": "Adce_QDG-E",
+   "x": 981.5,
+   "y": 1074.8
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 337.5,
+   "y": 1107.0
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 421.0,
+   "y": 977.5
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 700.0,
+   "y": 1162.5
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 737.5,
+   "y": 866.0
+  },
+  {
+   "comodo": "CIRCULAÇÃO",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 922.5,
+   "y": 977.0
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 737.5,
+   "y": 674.5
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "luz",
+   "W": 160,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 930.0,
+   "y": 620.0
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 7,
+   "bloco": "ADCE_TB_2P",
+   "x": 1122.5,
+   "y": 525.2
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 1122.5,
+   "y": 662.8
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 8,
+   "bloco": "ADCE_TB_2P",
+   "x": 835.2,
+   "y": 477.5
+  },
+  {
+   "comodo": "COZINHA",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 7,
+   "bloco": "ADCE_TB_2P",
+   "x": 972.8,
+   "y": 477.5
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 605.5,
+   "y": 1177.5
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "int+tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TM-IT1P",
+   "x": 580.0,
+   "y": 1462.5
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 480.0,
+   "y": 1320.0
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 412.5,
+   "y": 1462.5
+  },
+  {
+   "comodo": "QUARTO 1",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 622.5,
+   "y": 1247.5
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTP1",
+   "x": 905.5,
+   "y": 1177.5
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "int+tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TM-IT1P",
+   "x": 880.0,
+   "y": 1462.5
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 2,
+   "bloco": "ADCE_LINCT",
+   "x": 780.0,
+   "y": 1320.0
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 637.5,
+   "y": 1388.8
+  },
+  {
+   "comodo": "QUARTO 2",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 4,
+   "bloco": "ADCE_TB_2P",
+   "x": 922.5,
+   "y": 1348.8
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 590.5,
+   "y": 477.5
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "luz",
+   "W": 280,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 530.0,
+   "y": 720.0
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 3,
+   "bloco": "ADCE_TB_2P",
+   "x": 337.5,
+   "y": 594.8
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 3,
+   "bloco": "ADCE_TB_2P",
+   "x": 337.5,
+   "y": 782.2
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 3,
+   "bloco": "ADCE_TB_2P",
+   "x": 404.8,
+   "y": 962.5
+  },
+  {
+   "comodo": "SALA",
+   "tipo": "tug",
+   "W": 100,
+   "circ": 3,
+   "bloco": "ADCE_TB_2P",
+   "x": 722.5,
+   "y": 702.8
+  },
+  {
+   "comodo": "ÁREA DE SERVIÇO",
+   "tipo": "int",
+   "W": null,
+   "circ": null,
+   "bloco": "ADCE_INTS1",
+   "x": 1085.5,
+   "y": 777.5
+  },
+  {
+   "comodo": "ÁREA DE SERVIÇO",
+   "tipo": "luz",
+   "W": 100,
+   "circ": 1,
+   "bloco": "ADCE_LINCT",
+   "x": 1030.0,
+   "y": 920.0
+  },
+  {
+   "comodo": "ÁREA DE SERVIÇO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 6,
+   "bloco": "ADCE_TB_2P",
+   "x": 1122.5,
+   "y": 1018.3
+  },
+  {
+   "comodo": "ÁREA DE SERVIÇO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 937.5,
+   "y": 903.3
+  },
+  {
+   "comodo": "ÁREA DE SERVIÇO",
+   "tipo": "tug",
+   "W": 600,
+   "circ": 5,
+   "bloco": "ADCE_TB_2P",
+   "x": 937.5,
+   "y": 995.0
+  }
+ ],
+ "circuitos": [
+  {
+   "n": 1,
+   "tipo": "Iluminação",
+   "comodos": [
+    "ÁREA DE SERVIÇO",
+    "COZINHA",
+    "SALA"
+   ],
+   "V": 127,
+   "W": 540,
+   "fio": 1.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "B",
+   "fase": "A"
+  },
+  {
+   "n": 2,
+   "tipo": "Iluminação",
+   "comodos": [
+    "CIRCULAÇÃO",
+    "QUARTO 2",
+    "BANHEIRO",
+    "QUARTO 1"
+   ],
+   "V": 127,
+   "W": 520,
+   "fio": 1.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "B",
+   "fase": "B"
+  },
+  {
+   "n": 3,
+   "tipo": "TUG",
+   "comodos": [
+    "SALA"
+   ],
+   "V": 127,
+   "W": 400,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "B",
+   "fase": "A"
+  },
+  {
+   "n": 4,
+   "tipo": "TUG",
+   "comodos": [
+    "CIRCULAÇÃO",
+    "QUARTO 2",
+    "QUARTO 1"
+   ],
+   "V": 127,
+   "W": 1100,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "B",
+   "fase": "B"
+  },
+  {
+   "n": 5,
+   "tipo": "TUG",
+   "comodos": [
+    "ÁREA DE SERVIÇO"
+   ],
+   "V": 127,
+   "W": 1200,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "C",
+   "fase": "A"
+  },
+  {
+   "n": 6,
+   "tipo": "TUG",
+   "comodos": [
+    "ÁREA DE SERVIÇO",
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 1200,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  },
+  {
+   "n": 7,
+   "tipo": "TUG",
+   "comodos": [
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 1200,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "C",
+   "fase": "A"
+  },
+  {
+   "n": 8,
+   "tipo": "TUG",
+   "comodos": [
+    "COZINHA"
+   ],
+   "V": 127,
+   "W": 100,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "C",
+   "fase": "A"
+  },
+  {
+   "n": 9,
+   "tipo": "TUG",
+   "comodos": [
+    "BANHEIRO"
+   ],
+   "V": 127,
+   "W": 600,
+   "fio": 2.5,
+   "fca": 0.65,
+   "Id": 10,
+   "curva": "C",
+   "fase": "B"
+  },
+  {
+   "n": 10,
+   "tipo": "TUE chuveiro",
+   "comodos": [
+    "BANHEIRO"
+   ],
+   "V": 220,
+   "W": 5400,
+   "fio": 10.0,
+   "fca": 0.8,
+   "Id": 32,
+   "curva": "C",
+   "fase": "AB"
+  }
+ ],
+ "tronco": {
+  "QD -> ÁREA DE SERVIÇO": [
+   1,
+   5,
+   6
+  ],
+  "QD -> BANHEIRO (1/2)": [
+   2,
+   9
+  ],
+  "QD -> CIRCULAÇÃO": [
+   2,
+   4
+  ],
+  "QD -> COZINHA": [
+   1,
+   6,
+   7,
+   8
+  ],
+  "QD -> QUARTO 2": [
+   2,
+   4
+  ],
+  "QUARTO 2 -> QUARTO 1": [
+   2,
+   4
+  ],
+  "QD -> SALA": [
+   1,
+   3
+  ],
+  "QD -> BANHEIRO (2/2)": [
+   10
+  ]
+ },
+ "entrada": {
+  "categoria": "D",
+  "conta": "51,63 < 63 < 63,92  OK"
+ },
+ "queda": {
+  "resultado": "pé-direito não informado. Todos os circuitos passam até 14,10 m de pé-direito (limite do circuito 7)."
+ },
+ "conflitos": {
+  "grupos sem lugar": 0,
+  "caixas com mais de 8 bocas": 0,
+  "sem bitola na tabela": 0,
+  "risquinhos sobre parede": 1,
+  "etiquetas longe do interruptor": 2,
+  "encostos dos eletrodutos": 3,
+  "textos em conflito na prancha": 0
+ }
+}

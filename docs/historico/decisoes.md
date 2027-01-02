@@ -34,6 +34,7 @@ O texto completo de antes da limpeza está em `CLAUDE_ate_2027-01-01.md`. Se ele
 | 01/01/2027 | Etiqueta colada no interruptor; risquinho nunca na parede | "entrando na parede / passando da parede, e identificação muito longe" |
 | 01/01/2027 | AVA3: QD - GARAGEM direto, pela laje do QUARTO 2 | aprovado pelo Arthur; pela sala passaria de 4 circuitos |
 | 01/01/2027 | Queda de tensão sem pé-direito: dizer até que altura passa | o Arthur não sabe o do AVA3 e o desenho não tem; não inventar |
+| 02/01/2027 | Casa até 15 kW: menor categoria da EDP em que I_P < 63 A | 9 kW na U dariam 70,9 A; e a U não tem 220 V |
 | 01/01/2027 | Condomínio pelo enunciado; 4550 W descartado | confirmado pelo Arthur |
 | 01/01/2027 | QD a 1,50 m | as legendas antigas diziam 1,30 m |
 | 01/01/2027 | `CLAUDE.md` curto, regras em `docs/regras/` | 990 linhas com regras repetidas e contraditórias |

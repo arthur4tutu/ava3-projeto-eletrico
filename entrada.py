@@ -25,7 +25,19 @@ import normas
 FCT, I0_3, AREA_CABO, ELETRODUTO = normas.FCT, normas.I0_3C, normas.AREA_CABO, normas.ELETRODUTO
 CATEGORIAS = normas.CATEGORIAS    # categoria, carga até (W), disjuntor, polos, entrada mm², terra mm²
 LAY, LAY_A, LAY_B, LAY_C = "ELTEX00", "ELAUX00", "ELAUX01", "ELAUX02"
-PARES = {"AB": 0, "BC": 1, "AC": 2}             # fase da 1ª costela do par (A-B, B-C, C-A)
+POLOS = {1: "unipolar", 2: "bipolar", 3: "tripolar"}
+SISTEMA = {1: "MONOFÁSICO", 2: "BIFÁSICO", 3: "TRIFÁSICO"}
+
+
+def cabos(ent):
+    """("4x#25t(16)mm2", "(3F+N+Tp)"): o alimentador como se escreve no desenho."""
+    n, t = ent["polos"], ent["terra"] or "?????"
+    return f"{n + 1}x#{ent['fio']}t({t})mm2", f"({n if n > 1 else ''}F+N+Tp)"
+
+
+def reservas(n):
+    """3 lugares de reserva por fase; no monofásico, 4 (NBR 5410, Tab. 59, até 30 circuitos)."""
+    return max(4, 3 * n)
 
 
 def br(v, casas=2):
@@ -36,54 +48,65 @@ def mil(v):
     return f"{v:,}".replace(",", ".")
 
 
-def entrada(total):
-    """Padrão de entrada e alimentador pela carga instalada (W)."""
-    cat = next((c for c in CATEGORIAS if total <= c[1]), None)
+def fases_de(circs):
+    """"A", "AB" ou "ABC": as fases que os circuitos usam."""
+    return "".join(sorted(set("".join(c["fase"] for c in circs))))
+
+
+def entrada(circs):
+    """Padrão de entrada e alimentador pela carga instalada, com as fases já divididas."""
+    total, n = sum(c["W"] for c in circs), len(fases_de(circs))
+    cat = next((c for c in CATEGORIAS if c[3] == n and total <= c[1]), None)
     if cat is None:
         raise SystemExit(f"Carga {total} W acima da tabela da EDP ({CATEGORIAS[-1][1] // 1000} kW) — conferir a norma.")
     nome, ate, Id, polos, fio, terra = cat
-    if polos != 3:
-        raise SystemExit(f"Categoria {nome} (até {ate // 1000} kW): os diagramas daqui são só do trifásico "
-                         "e o quadro está em A, B e C. Decidir com o Arthur antes.")
-    Ip = total / (math.sqrt(3) * 220)
-    I0 = I0_3.get(fio)
+    # U e D: a corrente da fase mais carregada (soma dos I_P dos circuitos dela); T: carga equilibrada
+    por_fase = {k: sum(c["W"] / c["V"] for c in circs if k in c["fase"]) for k in fases_de(circs)}
+    pior = max(por_fase, key=por_fase.get)
+    Ip = total / (math.sqrt(3) * 220) if polos == 3 else por_fase[pior]
+    # condutores carregados (Tab. 46): F+N = 2; 2F+N e 3F = 3
+    I0 = (normas.I0_2C if polos == 1 else I0_3).get(fio)
     Ic = I0 * FCT if I0 else None
-    area = 4 * AREA_CABO[fio] + (AREA_CABO[terra] if terra else 0)
-    return dict(cat=nome, ate=ate, Id=Id, polos=polos, fio=fio, terra=terra, Ip=Ip, I0=I0, Ic=Ic,
+    area = (polos + 1) * AREA_CABO[fio] + (AREA_CABO[terra] if terra else 0)
+    return dict(cat=nome, ate=ate, Id=Id, polos=polos, fio=fio, terra=terra, Ip=Ip, I0=I0, Ic=Ic, pior=pior,
                 ok=(Ic is not None and Ip < Id < Ic), area=area,
                 tubo=next(n for n, a in ELETRODUTO if a >= area), total=total)
 
 
 def texto_entrada(e):
     i = [c[0] for c in CATEGORIAS].index(e["cat"])
-    de = CATEGORIAS[i - 1][1] // 1000
+    faixa = f"{CATEGORIAS[i - 1][1] // 1000} a" if i and e["total"] > CATEGORIAS[i - 1][1] else "até"
+    n = e["polos"]
     t = str(e["terra"]) if e["terra"] else "?????"
-    L = [f"MEMORIAL - ENTRADA (NORMA EDP ES, CATEGORIA {e['cat']}: {de} a {e['ate'] // 1000} kW)",
+    L = [f"MEMORIAL - ENTRADA (NORMA EDP ES, CATEGORIA {e['cat']}: {faixa} {e['ate'] // 1000} kW)",
          f"Carga instalada (sem fator de demanda) = {mil(e['total'])} W",
-         "I_P = P / (√3 × V)",
-         f"I_P = {mil(e['total'])} / (√3 × 220) = {br(e['Ip'])} A",
-         f"Padrão {e['cat']}: disjuntor {e['Id']} A tripolar, condutor {e['fio']} mm², terra {t} mm²"]
+         *(["I_P = P / (√3 × V)", f"I_P = {mil(e['total'])} / (√3 × 220) = {br(e['Ip'])} A"] if n == 3 else
+           ["I_P = P / V", f"I_P = {mil(e['total'])} / 127 = {br(e['Ip'])} A"] if n == 1 else
+           ["I_P = soma dos I_P dos circuitos da fase mais carregada",
+            f"I_P (fase {e['pior']}) = {br(e['Ip'])} A"]),
+         f"Padrão {e['cat']}: disjuntor {e['Id']} A {POLOS[n]}, condutor {e['fio']} mm², terra {t} mm²"]
     if e["I0"]:
-        L += ["I_C = I0 × FCA × FCT  (alimentador sozinho, 3 condutores carregados, 35 °C)",
+        L += ["I_C = I0 × FCA × FCT  (alimentador sozinho, " + ("2" if n == 1 else "3") + " condutores carregados, 35 °C)",
               f"I_C = {br(e['I0'], 0)} × 1,00 × {br(FCT)} = {br(e['Ic'])} A",
               f"I_P < I_D < I_C:  {br(e['Ip'])} < {e['Id']} < {br(e['Ic'])}  " + ("OK" if e["ok"] else "NÃO PASSA")]
     else:
         L += [f"I_C: falta o I0 de {e['fio']} mm² (3 condutores carregados) em normas/"]
     at = f" + {br(AREA_CABO[e['terra']])}" if e["terra"] else ""
     util = dict(ELETRODUTO)[e["tubo"]]
-    L += [f"Eletroduto (40 %): 4 × {br(AREA_CABO[e['fio']])}{at} = {br(e['area'])} mm² ≤ {br(util)} → ø{e['tubo']}",
+    L += [f"Eletroduto (40 %): {n + 1} × {br(AREA_CABO[e['fio']])}{at} = {br(e['area'])} mm² ≤ {br(util)} → ø{e['tubo']}",
           "Queda de tensão do alimentador: falta o comprimento medidor-QD (?????)"]
     return L
 
 
 # ------------------------------------------------------------------ espinha de peixe
 def espinha(circs):
-    """Distribui os circuitos nas costelas. Costela i = fase ABC[i % 3]; cada lado leva 1 polo.
+    """Distribui os circuitos nas costelas. Costela i = fase F[i % n] (F = A, AB ou ABC); cada lado leva 1 polo.
     Devolve (nº de costelas, {(lado, costela): circuito}) com o menor nº de costelas possível."""
     filas = {k: [c for c in circs if c["fase"] == k] for k in ("A", "B", "C", "AB", "BC", "AC")}
     if sum(map(len, filas.values())) != len(circs):
         raise SystemExit("Circuito com fase desconhecida no quadro.")
     polos = sum(len(c["fase"]) for c in circs)
+    F = fases_de(circs)
 
     def tenta(R):
         slots = [(lado, i) for i in range(R) for lado in (0, 1)]
@@ -99,8 +122,9 @@ def espinha(circs):
                 return False
             visto.add(chave)
             lado, i = slots[k]
-            par = ("AB", "BC", "AC")[i % 3]
-            op = [t for t in (par, "ABC"[i % 3]) if resta[t]]
+            esta = F[i % len(F)]
+            par = "".join(sorted(esta + F[(i + 1) % len(F)])) if len(F) > 1 else esta
+            op = [t for t in dict.fromkeys((par, esta)) if resta[t]]
             # o de menor número primeiro: a espinha fica na ordem do quadro
             op.sort(key=lambda t: filas[t][len(filas[t]) - resta[t]]["n"])
             for t in op:
@@ -185,12 +209,12 @@ class Folha:
         self.txt("SEM ESCALA", x + 10, y - 4.1, 1.8, AL.LEFT)
 
 
-def disj_geral(f, x, y, Id):
-    """disjuntor tripolar do unifilar do AVA3 (meia-volta + 3 traços); liga em x-9,4 e x+9,4"""
+def disj_geral(f, x, y, Id, polos=3):
+    """disjuntor geral do unifilar do AVA3 (meia-volta + 1 traço por polo); liga em x-9,4 e x+9,4"""
     f.arco(x, y, 9.4, 0, 180)
-    for dx in (-2.2, 0, 2.2):
+    for dx in {1: (0,), 2: (-1.1, 1.1), 3: (-2.2, 0, 2.2)}[polos]:
         f.linha(x + dx, y + 5.4, x + dx, y + 13)
-    f.txt("ABC", x, y + 15, 4.2, AL.CENTER)
+    f.txt("ABC"[:polos], x, y + 15, 4.2, AL.CENTER)
     f.txt(f"{Id}A", x + 12, y + 2.2, 4.2)
 
 
@@ -210,7 +234,7 @@ def unifilar(f, circs, ent, x, y, n_des=2):
                 f.arco(bx + dx, y - 12.7, 2.4, 200, 340)
     # geral do quadro + DR
     f.linha(x, ym, x + 27, ym)
-    disj_geral(f, x + 36.4, ym, ent["Id"])
+    disj_geral(f, x + 36.4, ym, ent["Id"], ent["polos"])
     f.linha(x + 45.8, ym, x + 66, ym)
     f.ret(x + 66, ym + 4.2, x + 78.3, ym - 4.2)
     f.txt("DR", x + 72.15, ym, 4.4, AL.MIDDLE_CENTER)
@@ -243,22 +267,22 @@ def unifilar(f, circs, ent, x, y, n_des=2):
     t = str(ent["terra"]) if ent["terra"] else "?????"
     bx, by = x - 205, ym
     f.txt("REDE EDP", bx - 75, by + 3.5, 4.2, cabe=35)
-    f.txt("127/220V", bx - 75, by - 7.5, 4.2)
+    f.txt("127V" if ent["polos"] == 1 else "127/220V", bx - 75, by - 7.5, 4.2)
     f.linha(bx - 75, by, bx + 14, by)
     f.txt(f"#{ent['fio']}mm2", bx - 36, by + 3.5, 4.2, cabe=33)
     f.ret(bx, by + 34, bx + 92, by - 26, linetype="CENTER")
     f.txt("PADRÃO DE ENTRADA EDP", bx, by + 46, 4.2)
-    f.txt(f"CATEGORIA {ent['cat']} - TRIFÁSICO", bx, by + 38, 4.2)
+    f.txt(f"CATEGORIA {ent['cat']} - {SISTEMA[ent['polos']]}", bx, by + 38, 4.2)
     f.ret(bx + 14, by + 9, bx + 32, by - 9)
     f.circ(bx + 23, by, 7)
     f.txt("kWh", bx + 23, by, 3.4, AL.MIDDLE_CENTER)
     f.linha(bx + 32, by, bx + 48, by)
-    disj_geral(f, bx + 57.4, by, ent["Id"])
+    disj_geral(f, bx + 57.4, by, ent["Id"], ent["polos"])
     f.linha(bx + 66.8, by, x, by)
-    tubo, cabos = f"%%c{ent['tubo']}", f"4x#{ent['fio']}t({t})mm2"
-    f.txt(cabos, bx + 97, by + 3.5, 4.2, cabe=60)
+    tubo, (cabo, quais) = f"%%c{ent['tubo']}", cabos(ent)
+    f.txt(cabo, bx + 97, by + 3.5, 4.2, cabe=60)
     f.txt(tubo, x - 4, by + 3.5, 4.2, AL.RIGHT, cabe=36)
-    f.txt("(3F+N+Tp)", bx + 100, by - 7.5, 4.2)
+    f.txt(quais, bx + 100, by - 7.5, 4.2)
     f.linha(bx + 23, by - 9, bx + 23, by - 40)                       # aterramento
     for k, w in enumerate((7, 4.6, 2.2)):
         f.linha(bx + 23 - w, by - 40 - 2.4 * k, bx + 23 + w, by - 40 - 2.4 * k)
@@ -270,20 +294,23 @@ def trifilar(f, circs, ent, x, y, n_des=3):
     R, pos = espinha(circs)
     passo = 11.47
     y1 = y - 125.6                                  # 1ª costela
-    alt = 125.6 + (R + 9) * passo + 14
+    F = fases_de(circs)
+    res = reservas(len(F))
+    alt = 125.6 + (R + res) * passo + 14
     larg = 214
     cN, cA, cB, cC, cT = x + 84.1, x + 99, x + 114.3, x + 129.6, x + 144.8
     xe, xd = x + 70.4, x + 158.8                    # eixo dos disjuntores, esquerda e direita
-    t = str(ent["terra"]) if ent["terra"] else "?????"
+    eixo = (cA, cB, cC)[:len(F)]
     f.txt("QDLF - APT", x + 1, y + 5, 5.3)
     f.ret(x, y, x + larg, y - alt, linetype="CENTER")
-    for lab, cx in (("N", cN), ("A", cA), ("B", cB), ("C", cC), ("Tp", cT)):
+    for lab, cx in (("N", cN), *zip(F, eixo), ("Tp", cT)):
         f.txt(lab, cx, y + 32, 5.3, AL.CENTER)
     f.ret(x + 77, y + 12.3, x + 151, y + 10)        # cabo de entrada
     f.linha(x + 151, y + 10, x + larg, y + 10)
-    f.txt(f"4x#{ent['fio']}t({t})mm2", x + 154, y + 11.5, 2.5, cabe=36)
+    cabo, quais = cabos(ent)
+    f.txt(cabo, x + 154, y + 11.5, 2.5, cabe=36)
     f.txt(f"%%c{ent['tubo']}", x + larg, y + 11.5, 2.5, AL.RIGHT, cabe=20)
-    f.txt("(3F+N+Tp)", x + 162, y + 5, 2.5)
+    f.txt(quais, x + 162, y + 5, 2.5)
     # terra -> barra Tp
     f.linha(cT, y + 29, cT, y - 27)
     f.linha(cT, y - 27, x + 170.6, y - 27)
@@ -295,7 +322,7 @@ def trifilar(f, circs, ent, x, y, n_des=3):
     f.ret(x + 78, y - 69, x + 135.6, y - 88)
     f.txt("DISJUNTOR RESIDUAL", x + 106.8, y - 76, 2.5, AL.MIDDLE_CENTER)
     f.txt("ACOPLADO", x + 106.8, y - 81.8, 2.5, AL.MIDDLE_CENTER)
-    f.txt("380V-4P", x + 138, y - 76.5, 2.5)
+    f.txt("2P" if len(F) == 1 else "380V-4P", x + 138, y - 76.5, 2.5)
     f.txt(f"{ent['Id']}A-30mA/ DISJUNTOR {ent['Id']}A - 10KA", x + 138, y - 82.7, 2.5)
     # neutro -> barra N
     f.linha(cN, y + 29, cN, y - 69)
@@ -308,8 +335,8 @@ def trifilar(f, circs, ent, x, y, n_des=3):
         f.arco(x + dx, y - 101.2, 3.2, 25.9, 154.1)
         f.arco(x + dx, y - 102.2, 3.2, 205.9, 334.1)
     # fases
-    fim = y1 - (R + 8) * passo - 8
-    for cx, lay in ((cA, LAY_A), (cB, LAY_B), (cC, LAY_C)):
+    fim = y1 - (R + res - 1) * passo - 8
+    for cx, lay in zip(eixo, (LAY_A, LAY_B, LAY_C)):
         f.linha(cx, y + 29, cx, y - 69, lay)
         f.linha(cx, y - 88, cx, fim, lay)
     f.ret(x + 94, y - 108.6, x + 135, y - 110.3)
@@ -323,11 +350,11 @@ def trifilar(f, circs, ent, x, y, n_des=3):
         f.arco(cx, yy - 12.1, 17.3, 56.6, 123.4)
         s = -1 if lado == 0 else 1
         f.linha(cx + s * 9.6, yy, cx + s * 16.5, yy)                 # ponta do circuito
-        f.linha(cx - s * 9.6, yy, (cA, cB, cC)[int(round((y1 - yy) / passo)) % 3], yy)   # até o ponto
+        f.linha(cx - s * 9.6, yy, eixo[int(round((y1 - yy) / passo)) % len(F)], yy)   # até o ponto
         return cx, s
     for i in range(R):
         yy = y1 - i * passo
-        f.ponto((cA, cB, cC)[i % 3], yy)
+        f.ponto(eixo[i % len(F)], yy)
         for lado in (0, 1):
             c = pos.get((lado, i))
             if c is None:
@@ -336,12 +363,12 @@ def trifilar(f, circs, ent, x, y, n_des=3):
             al = AL.MIDDLE_RIGHT if lado == 0 else AL.MIDDLE_LEFT
             ax, aal = (cx + 11.5, AL.LEFT) if lado == 0 else (cx - 11.5, AL.RIGHT)
             if len(c["fase"]) == 1:
-                fases = "ABC"[i % 3]
+                fases = F[i % len(F)]
                 f.linha(cx, yy + 3, cx, yy + 7.5)
                 f.txt(str(c["n"]), cx + s * 18.5, yy, 2.5, al)
                 f.txt(f"{c['Id']}A", ax, yy + 1.8, 2.5, aal)
             else:
-                fases = "".join(sorted("ABC"[i % 3] + "ABC"[(i + 1) % 3]))
+                fases = "".join(sorted(F[i % len(F)] + F[(i + 1) % len(F)]))
                 y2 = yy - passo
                 polo(lado, y2)
                 f.linha(cx, yy + 7.5, cx, y2 + 3)                    # um disjuntor só (2 polos ligados)
@@ -352,14 +379,14 @@ def trifilar(f, circs, ent, x, y, n_des=3):
                 f.txt(f"{c['Id']}A", ax, y2 + 1.8, 2.5, aal)
             f.usados["espinha"].append((c["n"], fases))
     livres = 2 * R - sum(len(c["fase"]) for c in circs)
-    for i in range(R, R + 9):                       # reservas: 3 de cada fase
+    for i in range(R, R + res):                     # reservas: 3 de cada fase
         yy = y1 - i * passo
-        f.ponto((cA, cB, cC)[i % 3], yy)
+        f.ponto(eixo[i % len(F)], yy)
     f.linha(x + 88, y1 - R * passo + 3, x + 85, y1 - R * passo + 3)
-    f.linha(x + 85, y1 - R * passo + 3, x + 85, y1 - (R + 8) * passo - 3)
-    f.linha(x + 85, y1 - (R + 8) * passo - 3, x + 88, y1 - (R + 8) * passo - 3)
-    f.txt("RESERVAS", x + 82, y1 - (R + 4) * passo, 2.5, AL.MIDDLE_RIGHT)
-    f.titulo(n_des, "DIAGRAMA TRIFILAR", x + 98, y - alt - 28)
+    f.linha(x + 85, y1 - R * passo + 3, x + 85, y1 - (R + res - 1) * passo - 3)
+    f.linha(x + 85, y1 - (R + res - 1) * passo - 3, x + 88, y1 - (R + res - 1) * passo - 3)
+    f.txt("RESERVAS", x + 82, y1 - (R + res // 2) * passo, 2.5, AL.MIDDLE_RIGHT)
+    f.titulo(n_des, "DIAGRAMA TRIFILAR" if len(F) == 3 else "DIAGRAMA MULTIFILAR", x + 98, y - alt - 28)
     return R, livres
 
 
@@ -381,7 +408,7 @@ def main():
     circs = json.load(open(tr if os.path.exists(tr) else base + "_circuitos.json", encoding="utf-8"))
     circs.sort(key=lambda c: c["n"])
     total = sum(c["W"] for c in circs)
-    ent = entrada(total)
+    ent = entrada(circs)
     if ent["I0"] and not ent["ok"]:
         raise SystemExit("NÃO SALVO: o alimentador não passa em I_P < I_D < I_C.\n" + "\n".join(texto_entrada(ent)))
 
@@ -413,13 +440,13 @@ def main():
         f.txt(l_, 5, -290 - 9 * i, 4.5 if i == 0 else 3.6, estilo="ARIAL")
     conferir(circs, f.usados)
     grupos = {k: [c["n"] for c in circs if c["fase"] == k] for k in ("A", "B", "C", "AB", "BC", "AC")}
-    carga = {k: sum(c["W"] / len(c["fase"]) for c in circs if k in c["fase"]) for k in "ABC"}
+    carga = {k: sum(c["W"] / len(c["fase"]) for c in circs if k in c["fase"]) for k in fases_de(circs)}
     assert abs(sum(carga.values()) - total) < 1e-6
     rel = texto_entrada(ent) + ["", "ESPINHA DE PEIXE — circuitos por grupo"] + \
         [f"  {k} = {', '.join(map(str, v)) or '-'}" for k, v in grupos.items()] + \
-        [f"  {len(circs)} circuitos em {R} costelas ({livres} lugares livres) + 9 reservas",
+        [f"  {len(circs)} circuitos em {R} costelas ({livres} lugares livres) + {reservas(ent['polos'])} reservas",
          "  Carga por fase: " + "  ".join(f"{k} = {mil(round(v))} W" for k, v in carga.items()) +
-         f"  | meta = {mil(total)} / 3 = {mil(round(total / 3))} W",
+         f"  | meta = {mil(total)} / {len(carga)} = {mil(round(total / len(carga)))} W",
          "  Conferido: todos os circuitos aparecem 1 vez, na fase do quadro."]
     print("\n".join(rel))
     open(base + "_entrada.txt", "w", encoding="utf-8").write("\n".join(rel) + "\n")

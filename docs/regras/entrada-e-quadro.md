@@ -35,7 +35,13 @@ Programas: `circuitos.py` (etapa 4) e `entrada.py` (etapa 7).
 - I_C do alimentador: I0 de 3 condutores carregados, FCA 1,00, FCT 0,94. AVA3: 89 × 0,94 = 83,66 A, com
   72,20 < 80 < 83,66. O de 16 mm² não atende (68 × 0,94 = 63,92 A).
 - Alimentador da casa: 3 fases + neutro + terra (`4x#25t(16)`). Diâmetro do eletroduto pela taxa de 40 %.
-- U e D: o programa PARA e avisa **[FALTA PROGRAMAR — fase 3]**.
+- **Casa até 15 kW:** a ferramenta escolhe a menor categoria que serve.
+  - **U** (fase + neutro): só sem circuito de 220 V, e com P / 127 < 63 A. Na prática, até 8 kW.
+  - **D** (2 fases + neutro): I_P = soma dos I_P dos circuitos da fase mais carregada, e tem de ficar abaixo de 63 A.
+  - Não serviu: sobe para a próxima e avisa. I_C: 76 × 0,94 = 71,44 A na U e 68 × 0,94 = 63,92 A na D.
+  - Quadro só com as colunas das fases que existem, e "diagrama multifilar" no lugar do trifilar. Reservas: 3 por fase; 4 na U.
+  - DR: 2 polos na U e 4 polos na D (um fica livre). **A conferir com o professor.**
+  - A Tab. 1 da EDP (individuais v10) pede eletroduto de PVC 32 mm na U e 40 mm na D no padrão de entrada.
 - Faltam: comprimento medidor-QD e lugar do medidor. O Arthur não sabe; tentar medir na implantação.
 - Terra da T3: lido na versão 10 da norma. Conferir na versão em vigor.
 - A conferir: a EDP (individuais v10, Tab. 1) pede eletroduto de entrada de PVC 50 mm para T1 e T2.

@@ -39,7 +39,7 @@ roda DWG -> cotas -> pontos -> circuitos -> eletrodutos -> entrada -> prancha.
 
 - Grava em `projetos/<nome>/`, fora do git. `RELATORIO.txt` tem o resumo e a lista CONFERIR.
 - Etapa que não passa: PARA, diz por quê e guarda o que fez em `etapas/`.
-- Para também: planta que já tem símbolo ADCE; QD sem lugar (em geral, cômodo sem nome escrito); casa até 15 kW.
+- Para também: planta que já tem símbolo ADCE; QD sem lugar (em geral, cômodo sem nome escrito).
 - Sem escala: "ESC. ?????" e sem cotas. Sem lista de TUEs: só chuveiro, e avisa.
 - `--janela x0 y0 x1 y1`: nas medidas do arquivo do arquiteto (AVA3: `100250 -8000 101900 -6350`).
 

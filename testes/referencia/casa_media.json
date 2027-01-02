@@ -1062,7 +1062,9 @@
   "grupos sem lugar": 0,
   "caixas com mais de 8 bocas": 0,
   "sem bitola na tabela": 0,
-  "encostos dos eletrodutos": 10,
+  "risquinhos sobre parede": 0,
+  "etiquetas longe do interruptor": 1,
+  "encostos dos eletrodutos": 3,
   "textos em conflito na prancha": 0
  }
 }

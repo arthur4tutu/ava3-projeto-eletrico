@@ -76,6 +76,9 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
 - O grupo fica a até 80 cm do eletroduto e no mesmo cômodo. Todo tronco tem grupo.
 - O raminho não atravessa parede, a não ser que o próprio eletroduto corra por dentro dela (tronco que desce do QD).
 - Os grupos de 4 circuitos escolhem o lugar primeiro.
+- **Nunca em cima de parede nem fora da casa.** De preferência também fora de móvel, louça e planta do arquiteto; o raminho
+  só passa de 60 cm se não houver lugar limpo mais perto. No jardim, até 1,30 m para não escrever em cima da folhagem.
+- Texto de ponto também não fica sobre a parede nem do lado de fora do muro. Nota do arquiteto não é mexida.
 - Three-way: Lum -> S1 = F + 2 viajantes; Lum -> S2 = 2 viajantes + retorno.
 - Luz comandada do cômodo vizinho: o retorno vai no tronco ("1 e" com R).
 
@@ -83,7 +86,9 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
 
 - Luminária: nº e letra dentro do círculo, em cima; potência embaixo.
 - Tomada: nº ciano FORA, junto da ponta do triângulo; potência miúda do lado livre.
-- Interruptor: "-1- d". Duas seções: "d,e".
+- Interruptor: "-1- d", **colado na bolinha dele**. Escolhe o lugar antes de todos os outros textos e fica fixo; os outros é
+  que saem da frente. Mais de 12 cm de folga entra no aviso. Duas seções: "d,e".
+- Nome de cômodo: nunca sobre parede, de preferência sem móvel embaixo. Sem lugar, encolhe até a metade.
 - Depois de tudo no lugar, cada texto volta para o lugar livre mais perto do dono.
 
 ## Ao rodar

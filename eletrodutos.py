@@ -24,12 +24,15 @@ import os
 from itertools import combinations
 
 import ezdxf
+from ezdxf import bbox
+from ezdxf.path import make_path
 import fontes_fixas  # noqa: F401  (mesmas fontes em qualquer PC)
 import normas
 from shapely.geometry import LineString, Point
 from shapely.geometry import box as sbox
 from shapely.ops import unary_union
 from shapely.prepared import prep
+from shapely.strtree import STRtree
 
 import fiacao as fz
 from casa_layout import caixa_texto_real, mover_texto, ponto_texto
@@ -79,35 +82,40 @@ class FiacaoPlanta(Fiacao):
     vaos = {}               # {frozenset(cômodo A, cômodo B): meio da porta/passagem}
     polir = False            # ligado nas casas com rotas pelas portas (hall de entrada)
 
+    nivel = 0               # o que o livre() exige: 1 = fora das paredes e dentro da casa; 2 = também
+    #                         fora de móvel, louça e planta do arquiteto
+
+    def livre(self, ret, *a, **k):
+        if not super().livre(ret, *a, **k):
+            return False
+        if self.nivel and not self.vazio.contains(sbox(*ret)):
+            return False
+        return self.nivel < 2 or not self.sobre_desenho(ret)
+
+    def sobre_desenho(self, ret):
+        return len(self.desenho.query(sbox(*ret), predicate="intersects")) > 0
+
     def grupo(self, B, clusters, *a, **k):
-        """Grupo de risquinhos: primeiro um lugar fora das paredes; só se não houver, em cima."""
-        if self.polir and len(clusters) >= self.fora_da_parede:
-            n = len(self.obst)
-            self.obst.extend(self.paredes)
-            import contextlib
-            import io
+        """Grupo de risquinhos: num lugar limpo; senão, sobre um móvel; em cima de parede, só se não
+        houver mesmo outro lugar (Arthur, 01/01/2027: "entrando na parede / passando da parede")."""
+        import contextlib
+        import io
+        # perto do eletroduto antes de longe: lugar limpo até 60 cm, sobre móvel até 38, e só então mais longe
+        # (no jardim, fora da planta mesmo com o raminho comprido: em cima da folhagem não se lê)
+        ordem = ((2, 38), (2, 60), (1, 38), (2, 80), (1, 130))
+        if k.get("dono") in self.do_jardim:
+            ordem = ((2, 38), (2, 80), (2, 130), (1, 130))
+        self.raminho_extra = (95, 110, 130) if k.get("dono") in self.do_jardim else ()
+        for self.nivel, self.raminho_max in ordem:
             with contextlib.redirect_stdout(io.StringIO()):
                 ok = super().grupo(B, clusters, *a, **k)
-            novos = self.obst[n + len(self.paredes):]
-            del self.obst[n:]
-            self.obst.extend(novos)
             if ok:
-                return ok
+                break
+        self.nivel = 0
+        if ok or self.ensaio:
+            return ok
+        self.na_parede.append([c[0] for c in clusters])
         return super().grupo(B, clusters, *a, **k)
-
-    fora_da_parede = 1      # grupos com pelo menos tantos circuitos evitam ficar sobre parede
-
-    def encaixar_grupos(self, grupos, tentativas=14, so_ensaio=False):
-        if self.polir and grupos:
-            # se fugir das paredes deixar algum grupo sem lugar, só os maiores fogem
-            faltam = {}
-            for n in (1, 2, 3, 99):
-                self.fora_da_parede = n
-                faltam[n] = super().encaixar_grupos(grupos, tentativas, True)
-                if not faltam[n]:
-                    break
-            self.fora_da_parede = min(faltam, key=lambda n: (faltam[n], n))
-        return super().encaixar_grupos(grupos, tentativas, so_ensaio)
 
     def __init__(self, doc, linhas, comodos, paredes):
         super().__init__(doc, linhas)
@@ -118,6 +126,8 @@ class FiacaoPlanta(Fiacao):
         self.casa = (tudo[0] - 50, tudo[1] - 50, tudo[2] + 50, tudo[3] + 50)
         # tudo que fica a mais de 20 cm dos cômodos (a parede de fora) é fora da casa
         self.dentro = prep(unary_union([g.buffer(20) for _, g in comodos]))
+        self.vazio = prep(unary_union([g.buffer(0.5) for _, g in comodos]))      # sem as paredes
+        self.na_parede, self.fixos, self.alturas, self.do_jardim = [], [], {}, set()
 
     def _portas(self, b):
         # QD da ferramenta: 4 saídas na face + 2 nas pontas = 6 (Arthur, 11/12/2026: escolheu
@@ -201,6 +211,9 @@ class FiacaoPlanta(Fiacao):
             if e.has_xdata(APP):           # só os pontos que a ferramenta pôs (a legenda fica de fora)
                 info = info_bloco(self.doc, e)
                 info["ret"] = caixa_bloco(self.doc, e)
+                if e.dxf.name in JARDIM_SUB.values():       # meia-lua da arandela: a caixa do desenho todo
+                    c = bbox.extents([e])
+                    info["ret"] = (c.extmin.x, c.extmin.y, c.extmax.x, c.extmax.y)
                 info["e"] = e
                 self.blocos.append(info)
                 self.obst.append(info["ret"])
@@ -218,6 +231,24 @@ class FiacaoPlanta(Fiacao):
                 # cruzar, ele anda para o lugar livre mais perto (como no fiacao.py)
                 self.reservas.append(r)
                 self.moveis.append([e, r])
+        # o que o arquiteto desenhou (móveis, louças, plantas...): texto e risquinho preferem fora
+        tracos = []
+        for e in self.ms:
+            ly = e.dxf.layer
+            if ly.upper().startswith(("CONFERENCIA", "ELTEX", "ELETRODUTOS", "TEXTO ELETRICO")) or e.has_xdata(APP) \
+                    or ly in self.doc.layers and (self.doc.layers.get(ly).is_off() or self.doc.layers.get(ly).is_frozen()):
+                continue
+            for v in e.virtual_entities() if e.dxftype() == "INSERT" else [e]:
+                if v.dxftype() not in ("LINE", "ARC", "CIRCLE", "LWPOLYLINE", "SPLINE", "ELLIPSE"):
+                    continue
+                try:
+                    pts = [(q.x, q.y) for q in make_path(v).flattening(2.0)]
+                except Exception:
+                    continue
+                if len(pts) > 1 and any(self.casa[0] < x < self.casa[2] and self.casa[1] < y < self.casa[3]
+                                        for x, y in pts):
+                    tracos.append(LineString(pts))
+        self.desenho = STRtree(tracos)
         # paredes: faixa fina em cima de cada linha de parede reta (o raminho do grupo de
         # risquinhos não atravessa parede); parede inclinada entra só na conferência
         self.paredes = []
@@ -855,33 +886,49 @@ def mover_rotulos(f, comodos, grupos=()):
     lista_presos, origem = [], {}
     for item in f.moveis:
         e, r = item
+        encolhido = e.dxf.height < f.alturas.setdefault(e.dxf.handle, e.dxf.height) - 1e-6
+        if encolhido:                   # encolheu numa rodada anterior: tenta de novo no tamanho certo
+            f.obst.remove(r)
+            e.dxf.height = f.alturas[e.dxf.handle]
+            r = item[1] = caixa_texto_real(e)
+            f.obst.append(r)
         f1 = 1.5
         rf = (r[0] - f1, r[1] - f1, r[2] + f1, r[3] + f1)
         sobre = any(sobrepoe(r, b["ret"], 0) for b in f.blocos) or \
             any(o is not item and sobrepoe(r, o[1], 0) for o in f.moveis) or \
-            any(sobrepoe(r, o, 0) for o in grupos) or \
+            any(sobrepoe(r, o, 1.5) for o in [*grupos, *f.fixos]) or \
             any(fz.seg_no_ret(a_, b_, r) for _, (a_, b_) in f.grupos_ret)
-        nome_ = f.polir and e.dxf.layer != fz.LAYT      # nome de cômodo não fica sobre parede
-        sobre = sobre or (nome_ and any(sobrepoe(r, w, 0) for w in f.paredes))
+        nome_ = e.dxf.layer != fz.LAYT
+        # nem nome de cômodo nem texto de ponto ficam sobre parede ou do lado de fora do muro
+        # (nota do arquiteto fora da casa não é mexida)
+        cxr, cyr = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        if not nome_ or any(g.contains(Point(cxr, cyr)) for _, g in comodos):
+            sobre = sobre or not f.vazio.contains(sbox(*r))
         if not sobre and not fz.algum_no_ret(f.segs, rf):
             continue
-        cxr, cyr = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
         if not (f.casa[0] <= cxr <= f.casa[2] and f.casa[1] <= cyr <= f.casa[3]):
             continue                    # notas e tabelas da prancha, fora da casa
         f.obst.remove(r)
         x0, y0 = ponto_texto(e)
         dono = next((g for _, g in comodos if g.buffer(5).contains(Point(x0, y0))), None)
+        if dono is None and not nome_:       # texto de ponto do lado de fora: volta para o cômodo dele
+            dono = min((g for _, g in comodos), key=lambda g: g.distance(Point(cxr, cyr)))
         achou = None
         # de preferência com 3 cm de folga de qualquer outro texto/símbolo (legível na
         # impressão); só se não houver lugar assim, sem folga. Nome de cômodo pequeno que não
         # cabe em lugar nenhum encolhe (até a metade) e procura de novo
-        encolhe = f.polir and (e.dxf.layer != fz.LAYT or "btu" in e.dxf.text.lower())
-        for folga in (3, 0) + (("menor", 3, "menor", 0, "menor", 0) if encolhe else ()):
+        encolhe = e.dxf.layer != fz.LAYT or e.dxf.height > 10         # nome, "Ar 12000 btu", "5400W"
+        # (folga, o que evitar, até que distância): nome de cômodo prefere chão livre, sem móvel embaixo;
+        # em cima de parede, só se não houver mais nenhum lugar
+        passos = ([(3, 2, 110)] if e.dxf.layer != fz.LAYT else []) + [(3, 1, 160), (0, 1, 160)]
+        if encolhe:
+            passos += [("menor", 0, 0), (3, 1, 160), (0, 1, 160)] * 3
+        for folga, f.nivel, ate in passos + [(3, 0, 160), (0, 0, 160)]:
             if folga == "menor":
                 e.dxf.height *= 0.8
                 r = caixa_texto_real(e)
                 continue
-            for raio in range(3, 160, 3):
+            for raio in range(3, ate, 3):
                 for k in range(36):
                     a = 2 * math.pi * k / 36
                     dx, dy = raio * math.cos(a), raio * math.sin(a)
@@ -902,6 +949,7 @@ def mover_rotulos(f, comodos, grupos=()):
                     break
             if achou:
                 break
+        f.nivel = 0
         item[1] = r
         if achou:
             dx, dy, nr = achou
@@ -916,6 +964,7 @@ def mover_rotulos(f, comodos, grupos=()):
             lista_presos.append(f"'{e.dxf.text}' ({x0:.0f}, {y0:.0f})")
     # DE VOLTA PARA PERTO: quando todos já saíram do caminho, sobra lugar mais perto do
     # ponto — a etiqueta que foi para longe volta (senão parece ser de outro símbolo)
+    f.nivel = 1                          # sem voltar para cima da parede nem para fora do muro
     for _ in range(3):
         mudou = False
         for item in sorted(f.moveis, key=lambda it: it[0].dxf.height):
@@ -938,7 +987,7 @@ def mover_rotulos(f, comodos, grupos=()):
                     if dono is not None and not (dono.contains(Point(nr[0], nr[1])) and
                                                  dono.contains(Point(nr[2], nr[3]))):
                         continue
-                    if f.polir and e.dxf.layer != fz.LAYT and any(sobrepoe(nr, w, 0) for w in f.paredes):
+                    if e.dxf.layer != fz.LAYT and any(sobrepoe(nr, w, 0) for w in f.paredes):
                         continue
                     if not f.livre((nr[0] - 1.5, nr[1] - 1.5, nr[2] + 1.5, nr[3] + 1.5), f.casa):
                         continue
@@ -959,9 +1008,71 @@ def mover_rotulos(f, comodos, grupos=()):
                 f.obst.append(r)
         if not mudou:
             break
+    f.nivel = 0
     print(f"  rótulos de ponto afastados do eletroduto: {movidos}" + (f"  | sem lugar: {presos}" if presos else ""))
     if lista_presos:
         print("    presos (conferir): " + ", ".join(lista_presos))
+
+
+LONGE_CM = 12            # etiqueta de interruptor mais longe que isso do símbolo entra no aviso
+
+
+def etiquetas_interruptores(f, pts, comodos):
+    """"-2- j" COLADA no interruptor dela (Arthur, 01/01/2027: "identificação muito longe"). Escolhe o
+    lugar antes dos risquinhos e fica fixa; os outros textos é que saem da frente. Devolve a folga
+    (cm) entre cada etiqueta e a bolinha do interruptor."""
+    from conectar_eletrodutos import geom_bloco, mundo
+    folgas = {}
+    for p in pts:
+        if p["tipo"] not in ("int", "int+tug") or p.get("b") is None:
+            continue
+        s = f"-{p['circ_cmd'] or '?'}- {p['letra']}"
+        perto = sorted((math.dist(ponto_texto(it[0]), p["p"]), k) for k, it in enumerate(f.moveis)
+                       if it[0].dxf.text == s and it[0].dxf.layer == fz.LAYT)
+        circ, _ = geom_bloco(f.doc, p["b"]["nome"])
+        if not perto or not circ:
+            continue
+        item = f.moveis.pop(perto[0][1])
+        e, r = item
+        c0, r0 = max(circ, key=lambda c: c[1])
+        cx, cy = mundo(p["b"], *c0)
+        raio = r0 * abs(p["e"].dxf.xscale)
+        w, h = r[2] - r[0], r[3] - r[1]
+        sala = min((g for _, g in comodos), key=lambda g: g.distance(Point(cx, cy)))
+        cands = []
+        for i in range(-60, 61):
+            for j in range(-50, 51):
+                dx, dy = i * 1.5, j * 1.5
+                gap = math.hypot(max(0, abs(dx) - w / 2), max(0, abs(dy) - h / 2)) - raio
+                if gap >= 1.5:
+                    cands.append((gap + 0.05 * abs(dy), gap, cx + dx, cy + dy))
+        cands.sort()
+        achou = None
+        for nota, gap, x, y in cands:
+            if achou and nota > achou[0]:
+                break
+            nr = (x - w / 2, y - h / 2, x + w / 2, y + h / 2)
+            if any(sobrepoe(nr, b["ret"], 1) for b in f.blocos) or any(sobrepoe(nr, o, 1.5) for o in f.fixos) or \
+                    not sala.contains(sbox(*nr)) or \
+                    fz.algum_no_ret(f.segs, (nr[0] - 1, nr[1] - 1, nr[2] + 1, nr[3] + 1)):
+                continue
+            # em cima de móvel, só se o lugar limpo ficar mais de 6 cm mais longe
+            nota += 6 * f.sobre_desenho(nr)
+            if achou is None or nota < achou[0]:
+                achou = (nota, gap, nr)
+        f.obst.remove(r)
+        if achou:
+            _, gap, nr = achou
+            x0, y0 = ponto_texto(e)
+            mover_texto(e, (x0 + nr[0] - r[0], y0 + nr[1] - r[1]))
+            r = nr
+        else:
+            gap = math.hypot(max(0, r[0] - cx, cx - r[2]), max(0, r[1] - cy, cy - r[3])) - raio
+        folgas[f"{s} ({p['comodo']})" + ("'" if f"{s} ({p['comodo']})" in folgas else "")] = gap
+        f.obst.append(r)
+        f.fixos.append(r)
+        f.textos.append((r, s))
+    return folgas
 
 
 def arvore_setores(qd, hubs_p, circs_hub, nsaidas, circs):
@@ -1733,6 +1844,11 @@ def main():
             lets = sorted(x for x in letras_abaixo(j) if x)
             tracejados.append((g["B"], jardim[0]["circ"], lets))
 
+    folgas = etiquetas_interruptores(f, pts, comodos)
+    longe = {k: round(v) for k, v in folgas.items() if v > LONGE_CM}
+    print(f"  etiquetas de interruptor: a mais longe a {max(folgas.values(), default=0):.0f} cm do símbolo"
+          + (f" | longe: {longe}" if longe else ""))
+
     def cl(c, ticks=None, letra=None):
         bit = f"#{circs[c]['fio']:g}".replace(".", ",")
         return (str(c), bit, ticks or (["F", "F", "T"] if volt[c] == 220 else ["F", "N", "T"]), letra)
@@ -1794,6 +1910,7 @@ def main():
         if cls:
             grupos.append((y["B"], cls))
     for B, c, lets in tracejados:
+        f.do_jardim.add(id(B))
         grupos.append((B, [cl(c, ["N"] + ["R"] * len(lets) + ["T"], ",".join(lets))]))
 
     # GRUPOS GRANDES (4 circuitos) e os de eletroduto CURTO (< 90 cm) têm poucos lugares:
@@ -1823,7 +1940,7 @@ def main():
 
     # 4) risquinhos: o resto (troncos menores, ramais, jardim), na melhor ordem
     f.lider_evita = lambda: [r for _, r in f.moveis]
-    if f.polir and f.encaixar_grupos(grupos, so_ensaio=True):
+    if f.encaixar_grupos(grupos, so_ensaio=True):
         f.lider_evita = lambda: [r for e, r in f.moveis if e.dxf.layer != "TEXTO"]
         # algum grupo não coube: os NOMES dos cômodos saem da frente, os grupos escolhem o lugar
         # e só depois os nomes se ajustam (as etiquetas dos pontos ficam onde estão)
@@ -1894,7 +2011,7 @@ def main():
     print(f"\nResumo: {len(azuis)} trechos azuis, {len(amarelos)} ramais amarelos, "
           f"{len(tracejados)} tracejados no jardim | grupos sem lugar: {sem} | bolas acima de 8 "
           f"bocas: {estouro} | bitolas que subiram: {len(subiu)} | sem bitola na tabela: {recalc} | "
-          f"cruzamentos: {n_prob}")
+          f"grupos sobre parede: {len(f.na_parede)} | etiquetas longe: {len(longe)} | cruzamentos: {n_prob}")
     try:
         from pontos_na_planta import _png_cad
         x0, y0, x1, y1 = f.casa

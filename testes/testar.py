@@ -107,6 +107,8 @@ def ler_resultado(nome, pasta):
         conflitos={"grupos sem lugar": numero(r"grupos sem lugar: (\d+)", eletro),
                    "caixas com mais de 8 bocas": numero(r"bolas acima de 8 bocas: (\d+)", eletro),
                    "sem bitola na tabela": numero(r"sem bitola na tabela: (\d+)", eletro),
+                   "risquinhos sobre parede": numero(r"grupos sobre parede: (\d+)", eletro),
+                   "etiquetas longe do interruptor": numero(r"etiquetas longe: (\d+)", eletro),
                    "encostos dos eletrodutos": numero(r"\| cruzamentos: (\d+)", eletro),
                    "textos em conflito na prancha": numero(r"Textos em conflito: (\d+)", prancha)})
 

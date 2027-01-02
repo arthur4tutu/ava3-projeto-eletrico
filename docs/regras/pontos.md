@@ -19,8 +19,11 @@ Programa: `pontos_na_planta.py` (etapas 2, 3 e 5). Grava uma cópia do DXF.
 - Cômodo reto ou em L: maior retângulo que cabe. Com parede inclinada: as 4 paredes principais (a mais comprida de
   cada lado), até onde elas se encontrariam.
 - Lado sem parede (garagem, varanda): a diagonal vai até a PONTA das paredes laterais.
-- **Duas luzes:** quando a luz da NBR passa de 300 W, ou o cômodo tem 7,5 m ou mais e 2,5 vezes a largura. Divide ao
-  meio no lado maior e centra cada uma. `--duas-luzes NOME` força. As duas ficam no mesmo circuito.
+- **Mais de uma luz:** 1 para cada 300 W da NBR (340 W = 2; 640 W = 3). Também 2 quando o cômodo tem 7,5 m ou mais e 2,5
+  vezes a largura, ou com `--duas-luzes NOME`.
+  - Duas: ao meio no lado maior. Três ou mais: em fila ou em grade, o que deixar as partes mais perto do quadrado. Pode
+    entrar uma a mais para fechar a grade (sala de 8,00 x 5,40 m: 2 x 2, com 160 W cada).
+  - A soma é sempre a potência da NBR. Todas no mesmo circuito e na mesma letra.
 - O Arthur confere no AutoCAD com LINE nas diagonais: o cruzamento cai no ponto de inserção do ADCE_LINCT. Elas
   ficam na layer "CONFERENCIA DIAGONAIS", que não imprime.
 

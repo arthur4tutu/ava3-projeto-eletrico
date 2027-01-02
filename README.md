@@ -114,7 +114,7 @@ A planta cabe na prancha até cerca de **12,0 x 14,9 m**. Até 9,3 x 12,6 m ela 
 sempre; maior que isso, anda para a esquerda e/ou para baixo só o necessário.
 
 No trifásico o alimentador é dimensionado pela carga instalada com I = P / (√3 × 220), 3
-condutores carregados (Norma EDP ES no CLAUDE.md), e a conferência passa a ser A + B + C = total.
+condutores carregados (Norma EDP ES em `docs/regras/entrada-e-quadro.md`), e a conferência passa a ser A + B + C = total.
 
 ## Arquivos
 
@@ -128,7 +128,8 @@ condutores carregados (Norma EDP ES no CLAUDE.md), e a conferência passa a ser 
 | `testes/` | teste automático do comando único, com os resultados de referência |
 | `verificar_*.py`, `mover_letras_retorno.py` | conferências do desenho |
 | `render_png.py` | PNG de conferência |
-| `CLAUDE.md`, `LEIA-ME.md`, `HANDOFF.md` | regras do trabalho AVA3 e histórico do desenvolvimento |
+| `CLAUDE.md`, `docs/regras/` | regras do projeto, por assunto |
+| `PLANO.md`, `docs/historico/` | próximos passos, decisões e casas testadas |
 | `windows_original/` | primeira versão, que controlava o AutoCAD no Windows |
 | `referencia/` | o AVA3 original em DXF (somente leitura) |
 

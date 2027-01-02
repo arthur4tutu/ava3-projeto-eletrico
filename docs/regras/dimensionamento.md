@@ -4,7 +4,7 @@
 
 1. **I_P = P / V** (ex.: 5400 / 220 = 24,55 A).
 2. **Bitola mínima** (Tab. 47): iluminação 1,5 mm²; tomada e força 2,5 mm².
-3. **I_C = I0 × FCA × FCT** (ex.: 24 × 0,60 × 0,94 = 13,53 A).
+3. **I_C = I0 × FCA × FCT** (ex.: 24 × 0,65 × 0,94 = 14,66 A).
 4. **Disjuntor:** menor valor comercial com **I_P < I_D < I_C**. Nunca abaixo de 10 A em TUG e iluminação.
    Valores: 10, 16, 20, 25, 32, 40, 50, 63 A.
 5. Não existe disjuntor entre os dois? Subir a bitola e refazer.
@@ -36,22 +36,19 @@ carregados em F+N e em F+F; 3 no alimentador trifásico. Tab. 36 = PVC (as 37 a 
 
 ## Circuitos no mesmo eletroduto
 
-Regra aprovada em 01/01/2027 **[FALTA PROGRAMAR — fase 3]**:
-
 - **No máximo 4 circuitos por eletroduto** (FCA 0,65). Iluminação em 1,5 mm²: 17,5 × 0,65 × 0,94 = 10,69 A > 10 A.
-- **Chuveiro em eletroduto próprio.** A NBR 5410 (6.2.10.2) só junta bitolas dentro de 3 valores seguidos da série
-  1,5 - 2,5 - 4 - 6 - 10: o de 10 mm² só anda com 4 e 6. Dois chuveiros juntos: 57 × 0,80 × 0,94 = 42,86 A > 32 A.
-- Trecho com mais circuitos que isso vira 2 ou mais eletrodutos lado a lado, entre as mesmas caixas.
+- **Chuveiro em eletroduto próprio**, no máximo 2 juntos (FCA 0,80): 57 × 0,80 × 0,94 = 42,86 A > 32 A.
+- Bitolas dentro de 3 valores seguidos da série 1,5 - 2,5 - 4 - 6 - 10 (NBR 5410, 6.2.10.2).
+- **O quadro usa o FCA do pior caso da regra:** 0,65 em todos e 0,80 nos chuveiros. Assim a conta fecha em qualquer
+  trecho, e quadro, memorial e desenho dizem a mesma coisa.
 
-O que o programa faz HOJE: FCA fixo do projeto, **0,70**, e **0,60** em banheiro e chuveiro, com um eletroduto por
-trecho. O nº de circuitos só muda o diâmetro. No AVA3, QD -> circulação leva 11 circuitos e a conta pela Tab. 42
-(0,50) não fecha para iluminação e chuveiro. `FCA_TRACADO=1` liga o cálculo pelo trecho mais cheio.
+Como os circuitos são repartidos: ver `eletrodutos.md`.
 
 ## Casos já definidos
 
-- **Chuveiro 5400 W / 220 V:** 10 mm², disjuntor 32 A bipolar, curva C. Com 6 mm² não fecha com 32 A; 25 A ficaria a
+- **Chuveiro 5400 W / 220 V:** 10 mm², disjuntor 32 A bipolar, curva C. Com 6 mm² não fecha com 32 A (41 × 0,80 × 0,94 = 30,83 A); 25 A ficaria a
   98 % da carga. Ligação direta, sem tomada (NBR 9.5.2.3) **[FALTA PROGRAMAR o símbolo]**.
-- **Tomada de banheiro 600 W:** 2,5 mm², 10 A curva C: 4,72 < 10 < 13,53.
+- **Tomada de banheiro 600 W:** 2,5 mm², 10 A curva C: 4,72 < 10 < 14,66.
 - **Máquina de lavar 600 W / 127 V:** TUE, circuito só dela.
 - **Ar 220 V:** W pela Tab. 06 da EDP (tabela no fim). 18000 BTU: 4 mm², 16 A.
 - **Circuito de 127 V com disjuntor de 10 A:** abaixo de **1270 W** (10 × 127). Passou, divide em outro circuito.

@@ -5,8 +5,9 @@
     python3 testes/testar.py --atualizar        aceita o resultado de agora como nova referência
 
 Confere duas coisas em cada casa:
-  REGRAS       contas refeitas aqui, sem depender da referência: I_P < I_D < I_C com o FCA do quadro,
-               bitola mínima, circuito de 127 V abaixo de 1270 W, A + B + C = total, planta intacta.
+  REGRAS       contas refeitas aqui, sem depender da referência: I_P < I_D < I_C com o FCA do quadro
+               e o do trecho, no máximo 4 circuitos por eletroduto, chuveiro separado, bitola mínima,
+               circuito de 127 V abaixo de 1270 W, A + B + C = total, planta intacta.
   REFERÊNCIA   cômodos, posição dos pontos, circuitos, tronco, entrada e nº de conflitos iguais aos de
                testes/referencia/<casa>.json. Qualquer diferença aparece com o antes e o depois.
 
@@ -31,6 +32,7 @@ REF = os.path.join(AQUI, "referencia")
 # o teste não repetir um erro que entre nas tabelas dos programas
 I0 = {1.5: 17.5, 2.5: 24.0, 4.0: 32.0, 6.0: 41.0, 10.0: 57.0}
 FCT = 0.94
+FCA = {1: 1.00, 2: 0.80, 3: 0.70, 4: 0.65}          # Tab. 42; a regra não deixa passar de 4
 TOL_CM = 1.0                # ponto que andou menos que isso não conta como mudança
 
 CASAS = {
@@ -130,6 +132,24 @@ def conferir_regras(r):
         do_desenho = sum(p["W"] or 0 for p in r["pontos"] if p["circ"] == c["n"])
         if do_desenho != c["W"]:
             ruim.append(f"{quem}: {c['W']} W no quadro e {do_desenho} W nos pontos da planta")
+    # eletrodutos do tronco: até 4 circuitos, chuveiro só com chuveiro (até 2), bitolas em 3 valores
+    # seguidos (NBR 5410, 6.2.10.2), e a conta tem de fechar com o FCA real do trecho
+    circ, serie = {c["n"]: c for c in r["circuitos"]}, [1.5, 2.5, 4.0, 6.0, 10.0]
+    for trecho, ns in r["tronco"].items():
+        cs = [circ[n] for n in ns]
+        duchas = ["chuveiro" in c["tipo"] for c in cs]
+        if len(cs) > (2 if any(duchas) else 4) or any(duchas) != all(duchas):
+            ruim.append(f"{trecho}: circuitos {ns} não podem ir no mesmo eletroduto")
+            continue
+        i = [serie.index(c["fio"]) for c in cs]
+        if max(i) - min(i) > 2:
+            ruim.append(f"{trecho}: bitolas distantes demais: {[c['fio'] for c in cs]}")
+        for c in cs:
+            if c["Id"] >= I0[c["fio"]] * FCA[len(cs)] * FCT:
+                ruim.append(f"{trecho}: circuito {c['n']} não fecha com FCA {FCA[len(cs)]}")
+    chegam = {n for ns in r["tronco"].values() for n in ns}
+    if chegam != set(circ):
+        ruim.append(f"circuitos fora do tronco: {sorted(set(circ) - chegam)}")
     total = sum(c["W"] for c in r["circuitos"])
     if abs(sum(fases.values()) - total) > 0.5:
         ruim.append(f"A + B + C = {sum(fases.values()):.0f} W, total = {total} W")

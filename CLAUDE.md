@@ -54,7 +54,7 @@ python3 testes/testar.py                                                        
 ```
 
 - Resultado em `projetos/<nome>/`. Mudou de propósito? Conferir as diferenças e rodar o teste com `--atualizar`.
-- O teste usa o FCA do quadro: não acusa trecho com circuitos demais (ver `dimensionamento.md`).
+- O teste refaz as contas com o FCA real de cada trecho e cobra a regra dos 4 circuitos.
 - Programa novo que mede ou desenha texto: `import fontes_fixas` logo depois do `ezdxf`. Com as fontes do PC,
   cada computador dava um resultado.
 - Número de tabela da norma só em `normas/`. Programa não tem cópia: usa `normas.I0_2C`, `normas.fca(n)` etc.

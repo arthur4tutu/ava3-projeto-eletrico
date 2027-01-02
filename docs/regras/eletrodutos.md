@@ -20,7 +20,11 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
   banheiro; social = o resto. Cada circuito de luz ou TUG seca fica numa rota só.
 - **Banheiro é fim de linha:** rota de outro cômodo não passa por ele.
 - Cômodo com 2 luminárias: o tronco chega na mais perto do QD, e cada tomada sai da luminária mais perto.
-- Mais de 4 circuitos no trecho, e chuveiro com outros: ver `dimensionamento.md` **[FALTA PROGRAMAR]**.
+- **Cada eletroduto leva um pacote** de até 4 circuitos para um grupo de cômodos. Segue a rota enquanto o pacote couber; o
+  cômodo que não couber ganha outro eletroduto, direto do QD, sem ocupar boca das caixas do caminho.
+- **Chuveiros:** eletroduto só deles, do QD à caixa do banheiro; o 2º banheiro segue do 1º se for mais perto.
+- Dois eletrodutos no mesmo trecho: "(1/2)" e "(2/2)" na tabela. O QD tem 10 bocas; passou disso, o programa para.
+- Nenhum eletroduto sai da casa pelo lado de fora da parede.
 
 ## Portas e paredes
 
@@ -71,7 +75,7 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
 - O raminho sai da PONTA da base, a uns 65°, para fora, e encosta na curva. Não passa sobre símbolo nem outro grupo.
 - O grupo fica a até 80 cm do eletroduto e no mesmo cômodo. Todo tronco tem grupo.
 - O raminho não atravessa parede, a não ser que o próprio eletroduto corra por dentro dela (tronco que desce do QD).
-- 5 circuitos ou mais que não cabem numa fileira vão em 2; 9 ou mais, em até 4. Esses escolhem o lugar primeiro.
+- Os grupos de 4 circuitos escolhem o lugar primeiro.
 - Three-way: Lum -> S1 = F + 2 viajantes; Lum -> S2 = 2 viajantes + retorno.
 - Luz comandada do cômodo vizinho: o retorno vai no tronco ("1 e" com R).
 

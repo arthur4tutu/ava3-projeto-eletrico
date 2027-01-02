@@ -13,7 +13,7 @@ As duas últimas são de terceiros: o DXF não entra no repositório.
 
 - 10 cômodos, 2 arandelas, 5 balizadores e 4 espetos (770 W). No AVA3 original: 2, 7 e 4.
 - 3 rotas, 0 grupos sem lugar, 2 encostos (nomes que a prancha afasta). Alimentador em 1 1/4" (o original tinha 3").
-- Tronco: QD-CIRC. 11 circuitos, QD-JANTAR 6, JANTAR-SALA 5, CIRC.-BANHO 5, CIRC.-COZINHA 5. Muda na fase 3.
+- Tronco: 13 trechos, no máximo 4 circuitos. Antes de 01/01/2027, QD-CIRC. levava 11.
 - Textos a corrigir na prancha: "5400W" sobre o chuveiro (BANHO), "Ar 18000 btu" sobre a cadeira (JANTAR) e "600W" sobre a
   bancada (COZINHA).
 - Falta o Arthur aprovar a prancha e informar proprietário, endereço, telefone, ART, nº do projeto e data da revisão.
@@ -28,7 +28,7 @@ As duas últimas são de terceiros: o DXF não entra no repositório.
 
 ## Casa média
 
-- 14 cômodos, 16 luzes a 0,0 mm. 2 grupos sem lugar e 16 encostos: é o estado atual, não o desejado.
+- 14 cômodos, 16 luzes a 0,0 mm. 0 grupos sem lugar e 10 encostos (3 cruzamentos de eletroduto): ainda não é o desejado.
 - Rodar com `--duas-luzes SALA COZINHA`. O teste usa `saida/casa_media.dxf` sem a parte elétrica.
 
 ## Casa de 3 quartos

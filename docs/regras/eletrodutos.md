@@ -19,7 +19,10 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
   lavanderia, banheiro, garagem e cozinha; íntima = suíte, closet e quartos. Com hall interno: íntima = hall, quartos e
   banheiro; social = o resto. Cada circuito de luz ou TUG seca fica numa rota só.
 - **Banheiro é fim de linha:** rota de outro cômodo não passa por ele.
-- Cômodo com 2 luminárias: o tronco chega na mais perto do QD, e cada tomada sai da luminária mais perto.
+- Cômodo com 2 luminárias ou mais: o tronco chega na mais perto do QD e segue de luz em luz, pela mais perto. Cada tomada e
+  interruptor sai da luz mais perto dele. O trecho entre luzes leva também a fase do interruptor e, no paralelo, os
+  2 viajantes quando os interruptores ficam em lados diferentes.
+- Ramal não atravessa parede.
 - **Cada eletroduto leva um pacote** de até 4 circuitos para um grupo de cômodos. Segue a rota enquanto o pacote couber; o
   cômodo que não couber ganha outro eletroduto, direto do QD, sem ocupar boca das caixas do caminho.
 - **Chuveiros:** eletroduto só deles, do QD à caixa do banheiro; o 2º banheiro segue do 1º se for mais perto.

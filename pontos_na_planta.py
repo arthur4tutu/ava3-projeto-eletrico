@@ -51,7 +51,7 @@ LAYER_TEXTO = "TEXTO ELETRICO"
 LAYER_DIAGONAIS = "CONFERENCIA DIAGONAIS"   # não imprime
 FOLGA_CANTO_CM = 30          # tomada longe do canto
 FOLGA_PORTA_CM = 15          # além da abertura da porta
-MAX_W_LAMPADA = 300          # acima disso o cômodo ganha 2 luminárias
+MAX_W_LAMPADA = 300          # W por luminária: passou disso, mais uma (640 W = 3)
 COMPRIDO_M = 7.5             # cômodo com lado maior ≥ 7,5 m e 2,5x mais comprido que largo: 2 luzes
 COMPRIDO_RAZAO = 2.5
 EXTERNOS = ("VARANDA", "GARAGEM", "QUINTAL", "AREA VERDE", "SEM COBERTURA", "JARDIM", "SACADA")
@@ -1049,14 +1049,11 @@ def main():
         dois_auto = (pv["iluminacao_W"] > MAX_W_LAMPADA
                      or (lado_maior >= COMPRIDO_M and lado_maior / lado_menor >= COMPRIDO_RAZAO))
         if ip.sem_acento(c["nome_final"] or "") in duas or dois_auto:
-            x0, y0, x1, y1 = ret
-            if x1 - x0 >= y1 - y0:
-                xm = (x0 + x1) / 2
-                rets = [(x0, y0, xm, y1), (xm, y0, x1, y1)]
-            else:
-                ym = (y0 + y1) / 2
-                rets = [(x0, y0, x1, ym), (x0, ym, x1, y1)]
-        for rr in rets:
+            rets = dividir_em_luzes(ret, max(2, math.ceil(pv["iluminacao_W"] / MAX_W_LAMPADA)))
+        # a soma tem de dar a potência da NBR: reparte de 10 em 10 W (640 W em 3 = 220 + 210 + 210)
+        pots = [10 * (pv["iluminacao_W"] // 10 // len(rets) + (k < pv["iluminacao_W"] // 10 % len(rets)))
+                for k in range(len(rets))]
+        for rr, pot in zip(rets, pots):
             cx, cy = (rr[0] + rr[2]) / 2, (rr[1] + rr[3]) / 2
             conferencia.append((c["nome_final"], rr, lados, (cx, cy)))
             # as 2 diagonais ficam no DXF numa layer que não imprime, para conferir no AutoCAD
@@ -1066,7 +1063,6 @@ def main():
                 "layer": LAYER_PONTOS, "xscale": ESC_LUZ_CM * esc, "yscale": ESC_LUZ_CM * esc,
                 "zscale": ESC_LUZ_CM * esc})
             r = 0.25 * ESC_LUZ_CM * esc
-            pot = pv["iluminacao_W"] // len(rets)
             marca(_r, tipo="luz", comodo=c["nome_final"], W=pot)
             ms.add_text(f"{pot}W", height=H_TEXTO_LUZ_CM * esc, dxfattribs={
                 "layer": LAYER_TEXTO}).set_placement((cx, cy - r / 2), align=ezdxf.enums.TextEntityAlignment.MIDDLE_CENTER)
@@ -2039,6 +2035,23 @@ def _por_tue(g, s_, ms, bloco, rot_txt, info, figura, m, esc):
     ROTULOS_PEND.append((px, py, nx, ny, 0.376 * sc, rot_txt, esc, g))
     figura.append(("T", px, py, nx, ny, rot_txt))
     return px, py
+
+
+def dividir_em_luzes(ret, n):
+    """Reparte o retângulo do cômodo em pelo menos n partes iguais, uma luz no centro de cada. Duas: ao meio
+    no lado maior. Três ou mais: em fila ou em grade, o que deixar as partes mais perto do quadrado
+    (com n + 1 luzes se a grade ficar melhor: 3 numa sala quase quadrada viram 2 x 2)."""
+    x0, y0, x1, y1 = ret
+    larg, alt = x1 - x0, y1 - y0
+    if n == 2:
+        nx, ny = (2, 1) if larg >= alt else (1, 2)
+    else:
+        def nota(g):
+            a, b = larg / g[0], alt / g[1]
+            return max(a / b, b / a) + 0.15 * (g[0] * g[1] - n), g
+        nx, ny = min(((a, b) for a in range(1, n + 2) for b in range(1, n + 2) if n <= a * b <= n + 1), key=nota)
+    dx, dy = larg / nx, alt / ny
+    return [(x0 + i * dx, y0 + j * dy, x0 + (i + 1) * dx, y0 + (j + 1) * dy) for j in range(ny) for i in range(nx)]
 
 
 def _lista_tues(arquivo, comodos):

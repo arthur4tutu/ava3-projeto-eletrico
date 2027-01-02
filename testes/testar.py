@@ -44,6 +44,8 @@ CASAS = {
     # até 15 kW com chuveiro 220 V: entrada bifásica (categoria D)
     "casa_teste": dict(origem="saida/casa_teste.dxf", layers_fora=("PRANCHA", "FORMATO", "QUADROS_E_CAIXAS"),
                        opcoes=[]),
+    # sala de 43,2 m2 (640 W): 4 luzes em grade. Planta inventada por testes/criar_sala_grande.py
+    "sala_grande": dict(origem="testes/sala_grande.dxf", layers_fora=(), opcoes=[]),
 }
 
 
@@ -156,6 +158,9 @@ def conferir_regras(r):
     chegam = {n for ns in r["tronco"].values() for n in ns}
     if chegam != set(circ):
         ruim.append(f"circuitos fora do tronco: {sorted(set(circ) - chegam)}")
+    for p in r["pontos"]:
+        if p["tipo"] == "luz" and p["W"] > 300:
+            ruim.append(f"luminária de {p['W']} W ({p['comodo']}): passa de 300 W, falta dividir")
     total = sum(c["W"] for c in r["circuitos"])
     if abs(sum(fases.values()) - total) > 0.5:
         ruim.append(f"A + B + C = {sum(fases.values()):.0f} W, total = {total} W")

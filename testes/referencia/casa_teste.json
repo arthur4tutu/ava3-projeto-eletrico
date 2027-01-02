@@ -552,15 +552,15 @@
   "conta": "51,63 < 63 < 63,92  OK"
  },
  "queda": {
-  "resultado": "pé-direito não informado. Todos os circuitos passam até 14,10 m de pé-direito (limite do circuito 7)."
+  "resultado": "pé-direito não informado. Todos os circuitos passam até 14,29 m de pé-direito (limite do circuito 7)."
  },
  "conflitos": {
   "grupos sem lugar": 0,
   "caixas com mais de 8 bocas": 0,
   "sem bitola na tabela": 0,
-  "risquinhos sobre parede": 1,
+  "risquinhos sobre parede": 0,
   "etiquetas longe do interruptor": 2,
-  "encostos dos eletrodutos": 3,
+  "encostos dos eletrodutos": 6,
   "textos em conflito na prancha": 0
  }
 }

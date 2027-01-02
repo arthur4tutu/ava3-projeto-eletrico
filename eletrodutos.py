@@ -329,14 +329,25 @@ class FiacaoPlanta(Fiacao):
                 pai_t["b"].pop("portas", None)
                 caixas.setdefault(id(pai_t["b"]), (pai_t["b"], []))[1].append(filho)
                 pai_t.setdefault("filhos", []).append(filho)
-            # 2 luminárias: cada tomada/TUE sai da luminária mais perto dela
-            for sec in secs:
-                for pt in [q for q in lst if q["tipo"] == "T" and not q.get("filhos")]:
+            # 3 luzes ou mais: de luminária em luminária pela mais perto, e não todas saindo da 1ª
+            feitas = [(hub, None)]
+            for sec in sorted(secs, key=lambda q: math.dist(q["p"], hp)):
+                b_pai, pai = min(feitas, key=lambda fb: round(math.dist(fb[0]["ins"], sec["p"]), 3))
+                if pai is not None:
+                    lst.remove(sec)
+                    caixas.setdefault(id(b_pai), (b_pai, []))[1].append(sec)
+                    pai.setdefault("filhos", []).append(sec)
+                feitas.append((sec["b"], sec))
+            # cada tomada, TUE e interruptor das luzes do cômodo sai da luminária mais perto dele
+            for pt in [q for q in lst if secs and not q.get("filhos") and (q["tipo"] == "T" or (
+                    q["tipo"] == "S" and not q.get("colados") and not q.get("comanda")))]:
+                for sec in sorted(secs, key=lambda q: math.dist(q["p"], pt["p"])):
                     if math.dist(pt["p"], sec["p"]) + 20 < math.dist(pt["p"], hp) and \
                             len(caixas.get(id(sec["b"]), (0, []))[1]) < 7:
                         lst.remove(pt)
                         caixas.setdefault(id(sec["b"]), (sec["b"], []))[1].append(pt)
                         sec.setdefault("filhos", []).append(pt)
+                        break
             linhas_tr = [(b_de[p]["ins"], b_de[f]["ins"]) for p, f, _, _ in arvore if nome in (p, f)]
 
             def cruza_tronco(sec, pt):
@@ -437,7 +448,10 @@ class FiacaoPlanta(Fiacao):
             meio = cv[3:-3]
             if b["nome"] == "ADCE_LINCT":
                 c, r = self._centro(b), self._raio(b)
-                return any(math.dist(p, c) < r + 0.5 for p in meio)
+                # os trechos da ponta também contam: num eletroduto comprido eles têm mais de 20 cm e
+                # a curva cruzava a bola por dentro sem ser vista
+                return any(math.dist(p, c) < r + 0.5 for p in meio) or \
+                    any(d_ponto_seg(c, u, v) < r - 1 for k in (cv[:5], cv[-5:]) for u, v in zip(k, k[1:]))
             return d_poli_ret(meio, b["ret"]) < 1.0
 
         def porta_cruza(cv):
@@ -546,6 +560,9 @@ class FiacaoPlanta(Fiacao):
             if proprio(cv, l["b0"]) or proprio(cv, l["b2"]):
                 viol += CRUZA
                 motivos.append("volta para dentro do próprio símbolo")
+            if l["tipo"] == "amarelo" and LineString(cv[1:-1]).crosses(self.linhas_parede):
+                viol += 2 * CRUZA
+                motivos.append("ramal atravessa parede")
             if l["tipo"] == "amarelo" and perto_parede(cv):
                 viol += PERTO
                 motivos.append("acompanha a parede")
@@ -1294,7 +1311,8 @@ def arvore_zonas(pos):
     for z in sorted(set(zona.values()), key=lambda z: min(math.dist(pos["QD"], pos[n])
                                                          for n in hubs if zona[n] == z)):
         grupo = [n for n in hubs if zona[n] == z]
-        primeiro = min(grupo, key=lambda n: math.dist(pos["QD"], pos[n]))
+        # banheiro é fim de linha: só começa a rota se o grupo não tiver outro cômodo
+        primeiro = min(grupo, key=lambda n: math.dist(pos["QD"], pos[n]) + 1e4 * _banheiro(n))
         arestas.append(("QD", primeiro))
         feitos, resto = [primeiro], [n for n in grupo if n != primeiro]
         while resto:
@@ -1584,8 +1602,8 @@ def main():
                 if viz:
                     q_ = vao.interpolate(0.5, normalized=True)
                     f.vaos[frozenset((c_["nome_final"], viz))] = (q_.x, q_.y)
-        # cômodo com 2 luzes: o tronco chega na mais perto do QD
-        pts.sort(key=lambda p: math.dist(p["p"], qd["ins"]) if p["tipo"] == "luz" else 0)
+    # cômodo com 2 luzes ou mais: o tronco chega na mais perto do QD
+    pts.sort(key=lambda p: round(math.dist(p["p"], qd["ins"]), 1) if p["tipo"] == "luz" else 0)
     jardim = [p for p in pts if p["tipo"] == "jardim"]
     for p in pts:
         if p["tipo"] == "luz":
@@ -1955,12 +1973,23 @@ def main():
                     # dois interruptores simples do mesmo circuito: 1 fase e um retorno para cada
                     cls[igual] = cl(c, ["F", "R", "R"], f"{cls[igual][3]},{lt}")
         # 2ª luminária / tomada que alimenta outra: + circuitos que seguem dela
+        def depois(p_):
+            return [x for q in p_.get("filhos", []) for x in (q, *depois(q))]
+        if pt["tipo_orig"] == "luz" and cls:
+            # interruptor que sai desta luz ou das seguintes: a fase vem junto; no paralelo, se só um dos
+            # dois está deste lado, os 2 viajantes também passam por aqui
+            sws = [q for q in depois(pt) if q["tipo"] == "S"]
+            s1 = any(not q.get("s2") for q in sws)
+            sos = [q for q in sws if q.get("paralelo")]
+            viaj = 2 if len(sos) == 1 else 0
+            if sws:
+                cls[0] = (*cls[0][:2], ["F"] * s1 + ["N"] + ["R"] * (1 + viaj) + ["T"], cls[0][3])
         ja = {k[0] for k in cls}
-        cls += [cl(c) for c in sorted({q.get("c") for q in pt.get("filhos", [])
+        cls += [cl(c) for c in sorted({q.get("c") for q in depois(pt)
                                        if q["tipo"] == "T" and q.get("c")} - {int(x) for x in ja})]
         # tomada que alimenta a vizinha: também os fios PRÓPRIOS da vizinha (ex.: retornos do
         # interruptor da tomada com interruptor)
-        for q in pt.get("filhos", []):
+        for q in depois(pt):
             if q["tipo"] != "T":
                 continue
             for qq in [q] + q.get("colados", []):

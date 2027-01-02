@@ -128,6 +128,7 @@ condutores carregados (Norma EDP ES em `docs/regras/entrada-e-quadro.md`), e a c
 | `testes/` | teste automático do comando único, com os resultados de referência |
 | `verificar_*.py`, `mover_letras_retorno.py` | conferências do desenho |
 | `render_png.py` | PNG de conferência |
+| `queda.py` | queda de tensão de cada circuito |
 | `normas.py`, `normas/` | tabelas da NBR 5410 e da EDP, num lugar só |
 | `CLAUDE.md`, `docs/regras/` | regras do projeto, por assunto |
 | `PLANO.md`, `docs/historico/` | próximos passos, decisões e casas testadas |

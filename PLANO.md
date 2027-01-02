@@ -19,7 +19,7 @@ AVA3, para freelance e para o portfólio.
 **Fase 3, em ordem**
 
 1. ~~No máximo 4 circuitos por eletroduto e chuveiro em eletroduto próprio.~~ Feito.
-2. Queda de tensão por circuito.
+2. ~~Queda de tensão por circuito.~~ Feito.
 3. Casa até 15 kW (mono e bifásica).
 4. Cômodo com 3 luzes ou mais.
 5. Textos da prancha do AVA3 e encostos da casa média.

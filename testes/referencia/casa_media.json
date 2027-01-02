@@ -1058,6 +1058,9 @@
   "categoria": "T2",
   "conta": "73,72 < 80 < 83,66  OK"
  },
+ "queda": {
+  "resultado": "pé-direito não informado. Todos os circuitos passam até 3,59 m de pé-direito (limite do circuito 1)."
+ },
  "conflitos": {
   "grupos sem lugar": 0,
   "caixas com mais de 8 bocas": 0,

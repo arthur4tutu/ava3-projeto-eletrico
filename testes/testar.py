@@ -104,6 +104,7 @@ def ler_resultado(nome, pasta):
                 re.findall(r"^  tronco (.+?) -> (.+?)\s+\d+ circuito\(s\): (\[[^\]]*\])", eletro, re.M)},
         entrada=dict(categoria=re.search(r"CATEGORIA (\w+)", entrada).group(1),
                      conta=re.search(r"I_P < I_D < I_C:\s*(.+)", entrada).group(1).strip()),
+        queda={"resultado": re.search(r"^QUEDA: (.+)", eletro, re.M).group(1)},
         conflitos={"grupos sem lugar": numero(r"grupos sem lugar: (\d+)", eletro),
                    "caixas com mais de 8 bocas": numero(r"bolas acima de 8 bocas: (\d+)", eletro),
                    "sem bitola na tabela": numero(r"sem bitola na tabela: (\d+)", eletro),
@@ -190,8 +191,8 @@ def comparar(antes, agora):
         else:
             dif += [f"circuito {n}: {k} era {a[n].get(k)}, agora {b[n].get(k)}"
                     for k in sorted(a[n].keys() | b[n].keys()) if a[n].get(k) != b[n].get(k)]
-    for parte in ("tronco", "entrada", "conflitos"):
-        x, y = antes[parte], agora[parte]
+    for parte in ("tronco", "entrada", "queda", "conflitos"):
+        x, y = antes.get(parte, {}), agora[parte]
         dif += [f"{parte}, {k}: era {x.get(k)}, agora {y.get(k)}"
                 for k in sorted(x.keys() | y.keys()) if x.get(k) != y.get(k)]
     return dif
@@ -238,9 +239,12 @@ def main():
     print(f"Rodando: {', '.join(nomes)} (uns 2 minutos)", flush=True)
     with ThreadPoolExecutor(max_workers=min(len(nomes), os.cpu_count() or 1)) as ex:
         resultados = list(ex.map(lambda n: testar(n, pasta, a.atualizar), nomes))
-    tabelas = executar(["normas.py"])
-    falhou = bool(tabelas.returncode)
-    print("\ntabelas das normas: " + ("FALHOU\n" + tabelas.stdout[-600:] if falhou else "certas"))
+    falhou = False
+    for nome, prog in (("tabelas das normas", "normas.py"), ("conta da queda de tensão", "queda.py")):
+        r = executar([prog])
+        falhou |= bool(r.returncode)
+        print(f"\n{nome}: " + ("FALHOU\n" + r.stdout[-600:] if r.returncode else "certa"), end="")
+    print()
     for nome, (regras, dif) in zip(nomes, resultados):
         falhou |= bool(regras or dif)
         print(f"\n{nome}: " + ("FALHOU" if regras or dif else "referência atualizada" if a.atualizar else "igual"))

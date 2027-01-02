@@ -8,7 +8,7 @@ Roda, na ordem: DWG -> DXF, unidade, cotas (se a planta vier sem e a escala for 
 circuitos, eletrodutos, entrada EDP e prancha. Tudo vai para projetos/<nome>/:
 
     <nome>_prancha.pdf / .dxf   a folha A1
-    <nome>_quadro.csv / _memorial.txt
+    <nome>_quadro.csv / _memorial.txt / _queda.txt (queda de tensão; --pe-direito informa a altura do teto)
     RELATORIO.txt               o resumo e a lista do que CONFERIR
     etapas/                     os desenhos e o texto de cada etapa
 
@@ -26,7 +26,7 @@ import sys
 import time
 
 AQUI = os.path.dirname(os.path.abspath(__file__))
-OPCOES = ("escala", "tues", "carimbo", "janela", "layer_paredes", "duas_luzes", "ligar", "bocas")
+OPCOES = ("escala", "tues", "carimbo", "janela", "layer_paredes", "duas_luzes", "ligar", "bocas", "pe_direito")
 
 
 class Parou(Exception):
@@ -162,7 +162,8 @@ def projetar(planta, op, pasta, nome, rel, conferir):
 
     txt = rodar("eletrodutos (demora mais)", "eletrodutos.py",
                 [base + "_circuitos.dxf", *j_cm, *par, *repetir("--ligar", op.get("ligar")),
-                 *repetir("--bocas", op.get("bocas"))], etapas)
+                 *repetir("--bocas", op.get("bocas")),
+                 *(["--pe-direito", op["pe_direito"]] if op.get("pe_direito") else [])], etapas)
     linhas = txt.splitlines()
     resumo = next((l for l in linhas if l.startswith("Resumo:")), "")
     rel.append("Eletrodutos: " + resumo[8:])
@@ -185,6 +186,9 @@ def projetar(planta, op, pasta, nome, rel, conferir):
 
     txt = rodar("entrada EDP, unifilar e trifilar", "entrada.py", [base + "_eletrodutos.dxf"], etapas)
     rel += [l for l in txt.splitlines() if re.match(r"MEMORIAL|Padrão|I_P <", l)]
+    shutil.copyfile(base + "_queda.txt", os.path.join(pasta, nome + "_queda.txt"))
+    conta = next(l for l in linhas if l.startswith("QUEDA: "))
+    (rel if "Todos passam;" in conta else conferir).append("Queda de tensão: " + conta[7:])
     conferir.append("Queda de tensão da entrada: falta o comprimento medidor-QD.")
 
     carimbo = ["--carimbo", arquivo_json(op["carimbo"], "carimbo.json", etapas)] if op.get("carimbo") else []
@@ -216,6 +220,8 @@ def main():
     ap.add_argument("--duas-luzes", nargs="*", metavar="CÔMODO")
     ap.add_argument("--ligar", action="append", metavar='"A>B@PORTA"')
     ap.add_argument("--bocas", action="append", metavar='"CÔMODO=7"')
+    ap.add_argument("--pe-direito", type=float, metavar="METROS",
+                    help="altura do piso ao teto, para a queda de tensão")
     ap.add_argument("--pasta", help="onde gravar (padrão: projetos/<nome da planta>)")
     a = ap.parse_args()
     planta = os.path.abspath(a.planta)

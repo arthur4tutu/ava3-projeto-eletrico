@@ -22,7 +22,7 @@ AVA3, para freelance e para o portfólio.
 2. ~~Queda de tensão por circuito.~~ Feito.
 3. ~~Casa até 15 kW (mono e bifásica).~~ Feito.
 4. ~~Cômodo com 3 luzes ou mais.~~ Feito.
-5. Textos da prancha do AVA3 e encostos da casa média.
+5. ~~Textos da prancha do AVA3 e encostos.~~ Feito. Ficaram 8 cruzamentos de ramal ou tronco nas casas de teste (AVA3: 0).
 6. Símbolo do chuveiro sem tomada; conferência das 2 tomadas acima da bancada.
 7. `projeto_eletrico.py` não salva (rótulo "AR 12000 BTU").
 

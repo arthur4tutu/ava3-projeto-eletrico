@@ -23,6 +23,8 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
   interruptor sai da luz mais perto dele. O trecho entre luzes leva também a fase do interruptor e, no paralelo, os
   2 viajantes quando os interruptores ficam em lados diferentes.
 - Ramal não atravessa parede.
+- Tronco vai pelo caminho mais direto: volta à toa conta contra.
+- A curva é gravada pelos 4 pontos de controle, para o CAD desenhar exatamente a que foi conferida.
 - **Cada eletroduto leva um pacote** de até 4 circuitos para um grupo de cômodos. Segue a rota enquanto o pacote couber; o
   cômodo que não couber ganha outro eletroduto, direto do QD, sem ocupar boca das caixas do caminho.
 - **Chuveiros:** eletroduto só deles, do QD à caixa do banheiro; o 2º banheiro segue do 1º se for mais perto.
@@ -92,6 +94,9 @@ Programa: `eletrodutos.py` (etapa 6). Gabarito: a fiação do AVA3. Onde o AVA3 
 - Interruptor: "-1- d", **colado na bolinha dele**. Escolhe o lugar antes de todos os outros textos e fica fixo; os outros é
   que saem da frente. Mais de 12 cm de folga entra no aviso. Duas seções: "d,e".
 - Nome de cômodo: nunca sobre parede, de preferência sem móvel embaixo. Sem lugar, encolhe até a metade.
+- Por último, com tudo desenhado, nome de cômodo, nº e potência saem de cima de móvel, louça e bancada, sem se afastar do
+  símbolo deles. Rótulo de TUE ("5400W", "Ar 18000 btu") a mais de 60 cm do símbolo volta para perto. Nota do arquiteto
+  não é mexida.
 - Depois de tudo no lugar, cada texto volta para o lugar livre mais perto do dono.
 
 ## Ao rodar

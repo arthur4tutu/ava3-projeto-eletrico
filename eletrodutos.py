@@ -563,6 +563,11 @@ class FiacaoPlanta(Fiacao):
             if l["tipo"] == "amarelo" and LineString(cv[1:-1]).crosses(self.linhas_parede):
                 viol += 2 * CRUZA
                 motivos.append("ramal atravessa parede")
+            if l["tipo"] == "azul":             # volta à toa: 1 para cada 15 % a mais que a linha reta
+                volta = sum(math.dist(u, v) for u, v in zip(cv, cv[1:])) / (math.dist(cv[0], cv[-1]) or 1) - 1
+                if volta > 0.15:
+                    viol += PERTO * int(volta / 0.15)
+                    motivos.append("dá volta")
             if l["tipo"] == "amarelo" and perto_parede(cv):
                 viol += PERTO
                 motivos.append("acompanha a parede")
@@ -1030,6 +1035,77 @@ def mover_rotulos(f, comodos, grupos=()):
     print(f"  rótulos de ponto afastados do eletroduto: {movidos}" + (f"  | sem lugar: {presos}" if presos else ""))
     if lista_presos:
         print("    presos (conferir): " + ", ".join(lista_presos))
+
+
+def textos_fora_dos_moveis(f, pts, comodos):
+    """Último passo: nome de cômodo, nº e potência em cima de móvel, louça ou bancada vão para um lugar
+    limpo, com tudo já desenhado. O rótulo de TUE ("5400W", "Ar 18000 btu") também volta para perto do
+    símbolo dele quando está a mais de 60 cm. Sem lugar limpo, o texto fica onde está."""
+    import re
+    movidos = []
+    for item in sorted(f.moveis, key=lambda it: -it[0].dxf.height):
+        e, r = item
+        t, nome_ = e.dxf.text.strip(), e.dxf.layer != fz.LAYT
+        cx, cy = (r[0] + r[2]) / 2, (r[1] + r[3]) / 2
+        if r not in f.obst:
+            continue
+        if nome_:
+            sala = next((g for _, g in comodos if g.contains(Point(cx, cy))), None)
+            if sala is None or len(t) > 16:
+                continue                            # nota do arquiteto não é mexida, só nome de cômodo
+            alvo, ate, tue = (cx, cy), 250, False
+        else:
+            tue = bool(re.fullmatch(r"\d+W|Ar .*", t)) and e.dxf.height > 6.5
+            tipos = ("tue",) if tue else ("luz", "jardim") if re.fullmatch(r"\d+W", t) else \
+                ("tug", "int+tug") if re.fullmatch(r"\d+w", t) else \
+                ("tug", "int+tug", "tue", "luz", "jardim") if re.fullmatch(r"\d+", t) else ()
+            donos = [q for q in pts if q["tipo"] in tipos and (not t.isdigit() or str(q.get("circ")) == t)]
+            if not donos:
+                continue
+            dono = min(donos, key=lambda q: math.dist(q["p"], (cx, cy)))
+            sala = next((g for n, g in comodos if n == dono["comodo"]), None)
+            if sala is None or dono["tipo"] == "jardim":
+                continue                            # jardim: o texto já foi posto fora das plantas
+            alvo, ate = dono["p"], 130 if tue else 40
+        longe = math.hypot(max(0, r[0] - alvo[0], alvo[0] - r[2]), max(0, r[1] - alvo[1], alvo[1] - r[3]))
+        f.obst.remove(r)
+        # nome de cômodo também sai de cima de risquinho, raminho e eletroduto
+        cortado = nome_ and (not f.livre(r, f.casa) or fz.algum_no_ret(f.segs, r) or
+                             any(fz.seg_no_ret(a_, b_, r) for _, (a_, b_) in f.grupos_ret))
+        if not f.sobre_desenho(r) and not cortado and not (tue and longe > 60):
+            f.obst.append(r)
+            continue
+        h0, achou = e.dxf.height, None
+        # rótulo de TUE longe e sem lugar limpo: perto do símbolo mesmo que pegue num móvel
+        passos = [(2, k, ate) for k in ((1, 0.8, 0.64) if nome_ or tue else (1,))] + \
+            ([(1, k, 60) for k in (1, 0.8, 0.64)] if tue and longe > 60 else [(1, 1, ate), (1, 0.8, ate)] if cortado else [])
+        for f.nivel, k, lim in passos:
+            w, h = (r[2] - r[0]) * k, (r[3] - r[1]) * k
+            cands = sorted((math.hypot(max(0, abs(dx) - w / 2), max(0, abs(dy) - h / 2)) if not nome_
+                            else math.hypot(dx, dy), dx, dy)
+                           for dx in range(-ate - 60, ate + 61, 3) for dy in range(-ate - 60, ate + 61, 3))
+            for d, dx, dy in cands:
+                if d > lim:
+                    break
+                nr = (alvo[0] + dx - w / 2, alvo[1] + dy - h / 2, alvo[0] + dx + w / 2, alvo[1] + dy + h / 2)
+                rf = (nr[0] - 2, nr[1] - 2, nr[2] + 2, nr[3] + 2)
+                if sala.contains(sbox(*nr)) and f.livre(rf, f.casa) and not fz.algum_no_ret(f.segs, rf) and \
+                        not any(fz.seg_no_ret(a_, b_, rf) for _, (a_, b_) in f.grupos_ret):
+                    achou = (k, nr)
+                    break
+            if achou:
+                break
+        f.nivel = 0
+        if achou:
+            k, nr = achou
+            e.dxf.height = h0 * k
+            r1 = caixa_texto_real(e)
+            x0, y0 = ponto_texto(e)
+            mover_texto(e, (x0 + (nr[0] + nr[2] - r1[0] - r1[2]) / 2, y0 + (nr[1] + nr[3] - r1[1] - r1[3]) / 2))
+            item[1] = r = nr
+            movidos.append(t)
+        f.obst.append(r)
+    print(f"  textos levados para lugar limpo: {len(movidos)}" + (f" ({', '.join(movidos)})" if movidos else ""))
 
 
 LONGE_CM = 12            # etiqueta de interruptor mais longe que isso do símbolo entra no aviso
@@ -1819,14 +1895,9 @@ def main():
         def tracejado(e0, e3, nota_j):
             """desenha o eletroduto enterrado (spline tracejada) e guarda como obstáculo"""
             g = min((f.curva(e0, e3, fm) for fm in [(0.30, 0.30)] + f.FORMAS), key=nota_j)
-            t0, t1 = _unit(g["t0"]), _unit(g["t1"])
-            fit = [(p[0], p[1], 0.0) for p in g["fit"]]
-            sp = doc.modelspace().add_spline(dxfattribs={"layer": fz.LAY, "color": AMARELO,
-                                                         "linetype": "DASHED", "ltscale": 1.0})
-            sp.apply_construction_tool(fz.fit_points_to_cad_cv(fit, tangents=[t0, t1]))
-            sp.fit_points = fit
-            sp.dxf.start_tangent, sp.dxf.end_tangent = t0, t1
-            real = [(v.x, v.y) for v in sp.construction_tool().flattening(0.2)]
+            sp = fz.spline_exata(doc.modelspace(), g["B"], {"layer": fz.LAY, "color": AMARELO,
+                                                            "linetype": "DASHED", "ltscale": 1.0})
+            real = [(v.x, v.y) for v in sp.construction_tool().flattening(0.2, segments=32)]
             f.segs += list(zip(real, real[1:]))
             f.segs_curva[id(g["B"])] = list(zip(real, real[1:]))
             return g
@@ -2061,6 +2132,8 @@ def main():
         mover_rotulos(f, comodos, novos)
     else:
         sem = sem_g + f.encaixar_grupos(grupos)
+
+    textos_fora_dos_moveis(f, pts, comodos)
 
     # 5) FCA pelo traçado e bitola do eletroduto (caderno do Arthur)
     L = ["ELETRODUTOS — FCA pelo traçado e bitola do eletroduto (taxa de 40 %)", "",
